@@ -1,56 +1,25 @@
 <!doctype html>
 <html lang="pt-BR">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Loop Studio</title>
-  <link rel="stylesheet" href="style.css" />
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Loop Studio</title><link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/gif.js.optimized/dist/gif.js"></script>
 </head>
 <body>
-  <header>
-    <div class="brand"><span class="mark">▶</span><div><strong>Loop Studio</strong><small>apresentações que não param</small></div></div>
-    <button class="ghost" id="playTop">▶ Reproduzir</button>
-  </header>
-  <main>
-    <aside class="panel">
-      <section>
-        <h2>1. Imagens</h2>
-        <label class="drop" for="images"><span>＋</span>Adicionar imagens<input id="images" type="file" accept="image/*" multiple></label>
-        <div class="slides" id="slideList"><p class="empty">Adicione imagens para começar.</p></div>
-      </section>
-      <section>
-        <h2>2. Formato</h2>
-        <div class="segmented" id="orientation">
-          <button class="active" data-ratio="16 / 9">▭ Paisagem</button><button data-ratio="9 / 16">▯ Retrato</button>
-        </div>
-      </section>
-      <section>
-        <h2>3. Moldura opcional</h2>
-        <label>Visual da apresentação<select id="frame"><option value="none">Sem moldura</option><option value="tv">TV moderna</option><option value="phone">Celular</option><option value="cinema">Tela de cinema</option></select></label>
-        <small class="note">A moldura é apenas visual e acompanha o formato escolhido.</small>
-      </section>
-      <section>
-        <h2>4. Marca</h2>
-        <label class="file-line" for="logo">Enviar logo<input id="logo" type="file" accept="image/*"></label>
-        <input id="brandText" maxlength="24" placeholder="ou escreva o nome da marca" />
-        <div class="control"><label>Tamanho <output id="logoSizeOut">16%</output></label><input id="logoSize" type="range" min="6" max="42" value="16"></div>
-        <div class="control"><label>Posição</label><div class="position"><button data-pos="tl">↖</button><button data-pos="tc">↑</button><button data-pos="tr">↗</button><button data-pos="cl">←</button><button class="active" data-pos="cc">•</button><button data-pos="cr">→</button><button data-pos="bl">↙</button><button data-pos="bc">↓</button><button data-pos="br">↘</button></div></div>
-      </section>
-      <section>
-        <h2>5. Efeitos</h2>
-        <label>Antes (entrada)<select id="enter"><option value="fade">Aparecer suavemente</option><option value="slide-left">Deslizar pela esquerda</option><option value="zoom">Aproximar</option><option value="none">Sem efeito</option></select></label>
-        <label>Durante<select id="during"><option value="kenburns">Movimento suave</option><option value="still">Imagem parada</option></select></label>
-        <label>Após (saída)<select id="exit"><option value="fade">Sumir suavemente</option><option value="slide-right">Deslizar pela direita</option><option value="zoom-out">Afastar</option><option value="none">Sem efeito</option></select></label>
-        <div class="control"><label>Duração por imagem <output id="durationOut">4 s</output></label><input id="duration" type="range" min="2" max="15" value="4"></div>
-      </section>
-    </aside>
-    <section class="workspace">
-      <div class="stage-head"><div><span class="status-dot"></span>Prévia em loop</div><span id="counter">0 imagens</span></div>
-      <div id="frameWrap" class="stage-wrap"><div id="stage" style="--ratio: 16 / 9"><div id="placeholder"><span>◈</span><b>Sua apresentação aparece aqui</b><small>Adicione imagens no painel ao lado</small></div><img id="currentImage" alt=""><div id="brandOverlay" class="cc hidden"><img id="logoOverlay" alt="Logo"><span id="textOverlay"></span></div></div></div>
-      <div class="transport"><button id="prev" aria-label="Anterior">‹</button><button id="play" class="primary">▶ Reproduzir em loop</button><button id="next" aria-label="Próxima">›</button></div>
-      <p class="hint">A apresentação reinicia automaticamente após a última imagem, como um GIF.</p>
-    </section>
-  </main>
-  <script src="app.js"></script>
-</body>
-</html>
+<header><div class="brand"><b>▶</b><span>Loop Studio <small>crie, ajuste e repita</small></span></div><div class="head-actions"><button id="previewBtn">▶ Prévia</button><button class="accent" id="exportBtn">⇩ Exportar GIF</button></div></header>
+<main>
+ <aside class="editor">
+  <section><h2>Imagens</h2><label class="upload">＋ Adicionar imagens<input id="images" type="file" accept="image/*" multiple></label><div id="slideList" class="slide-list"></div></section>
+  <section><h2>Formato e moldura</h2><div class="segmented" id="orientation"><button class="active" data-ratio="16 / 9">Paisagem</button><button data-ratio="9 / 16">Retrato</button></div><label>Moldura<select id="frame"><option value="none">Sem moldura</option><option value="tv">TV moderna</option><option value="phone">Celular</option><option value="cinema">Cinema</option><option value="polaroid">Polaroid</option><option value="neon">Neon</option></select></label><p class="tip">A imagem é exibida inteira, sem cortes.</p></section>
+  <section><h2>Marca</h2><label class="upload compact">Enviar logo<input id="logo" type="file" accept="image/*"></label><input id="brandText" placeholder="ou escreva o nome da marca" maxlength="28"><label class="check"><input id="saveLogo" type="checkbox"> Guardar esta marca neste aparelho</label><div class="range-label"><span>Tamanho</span><output id="logoSizeOut">16%</output></div><input id="logoSize" type="range" min="5" max="45" value="16"><p class="tip">Arraste a marca diretamente na prévia.</p></section>
+  <section><h2>Tempo e transição</h2><label>Aplicar duração em<select id="durationScope"><option value="all">todas as imagens</option><option value="one">somente nesta imagem</option></select></label><div class="range-label"><span>Duração</span><output id="durationOut">4 s</output></div><input id="duration" type="range" min="1" max="15" value="4"><label>Aplicar transição em<select id="transitionScope"><option value="all">todas as imagens</option><option value="one">somente nesta imagem</option></select></label><label>Entrada<select id="enter"><option value="fade">Aparecer suave</option><option value="slide-left">Deslizar da esquerda</option><option value="slide-right">Deslizar da direita</option><option value="turn-right">Virar página para frente</option><option value="turn-left">Virar página para trás</option><option value="turn-up">Virar folha para cima</option><option value="turn-down">Virar folha para baixo</option><option value="zoom">Aproximar</option><option value="none">Sem transição</option></select></label><label>Durante<select id="during"><option value="kenburns">Movimento suave</option><option value="still">Parada</option></select></label></section>
+ </aside>
+ <section class="workspace">
+  <div class="stage-top"><span><i></i> Prévia em loop</span><span id="counter">Sem imagens</span></div>
+  <div id="frameWrap" class="frame-wrap"><div id="stage" style="--ratio:16 / 9"><div id="empty"><b>◈</b><strong>Sua apresentação aparece aqui</strong><small>Comece adicionando imagens</small></div><img id="currentImage" alt=""><div id="brandOverlay" class="hidden"><img id="logoOverlay" alt=""><span id="textOverlay"></span></div></div></div>
+  <div class="transport"><button id="prev">‹</button><button id="play" class="accent">▶ Reproduzir em loop</button><button id="next">›</button></div>
+  <section class="timeline"><div class="timeline-head"><h2>Linha do tempo</h2><small>Escolha uma imagem para ajustar somente ela</small></div><div id="timelineTrack" class="timeline-track"><p>As imagens aparecerão aqui na ordem em que você adicioná-las.</p></div></section>
+ </section>
+</main>
+<div id="toast" role="status"></div><script src="app.js"></script>
+</body></html>
