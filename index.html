@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Loop Studio</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <div class="brand"><span class="mark">▶</span><div><strong>Loop Studio</strong><small>apresentações que não param</small></div></div>
+    <button class="ghost" id="playTop">▶ Reproduzir</button>
+  </header>
+  <main>
+    <aside class="panel">
+      <section>
+        <h2>1. Imagens</h2>
+        <label class="drop" for="images"><span>＋</span>Adicionar imagens<input id="images" type="file" accept="image/*" multiple></label>
+        <div class="slides" id="slideList"><p class="empty">Adicione imagens para começar.</p></div>
+      </section>
+      <section>
+        <h2>2. Formato</h2>
+        <div class="segmented" id="orientation">
+          <button class="active" data-ratio="16 / 9">▭ Paisagem</button><button data-ratio="9 / 16">▯ Retrato</button>
+        </div>
+      </section>
+      <section>
+        <h2>3. Moldura opcional</h2>
+        <label>Visual da apresentação<select id="frame"><option value="none">Sem moldura</option><option value="tv">TV moderna</option><option value="phone">Celular</option><option value="cinema">Tela de cinema</option></select></label>
+        <small class="note">A moldura é apenas visual e acompanha o formato escolhido.</small>
+      </section>
+      <section>
+        <h2>4. Marca</h2>
+        <label class="file-line" for="logo">Enviar logo<input id="logo" type="file" accept="image/*"></label>
+        <input id="brandText" maxlength="24" placeholder="ou escreva o nome da marca" />
+        <div class="control"><label>Tamanho <output id="logoSizeOut">16%</output></label><input id="logoSize" type="range" min="6" max="42" value="16"></div>
+        <div class="control"><label>Posição</label><div class="position"><button data-pos="tl">↖</button><button data-pos="tc">↑</button><button data-pos="tr">↗</button><button data-pos="cl">←</button><button class="active" data-pos="cc">•</button><button data-pos="cr">→</button><button data-pos="bl">↙</button><button data-pos="bc">↓</button><button data-pos="br">↘</button></div></div>
+      </section>
+      <section>
+        <h2>5. Efeitos</h2>
+        <label>Antes (entrada)<select id="enter"><option value="fade">Aparecer suavemente</option><option value="slide-left">Deslizar pela esquerda</option><option value="zoom">Aproximar</option><option value="none">Sem efeito</option></select></label>
+        <label>Durante<select id="during"><option value="kenburns">Movimento suave</option><option value="still">Imagem parada</option></select></label>
+        <label>Após (saída)<select id="exit"><option value="fade">Sumir suavemente</option><option value="slide-right">Deslizar pela direita</option><option value="zoom-out">Afastar</option><option value="none">Sem efeito</option></select></label>
+        <div class="control"><label>Duração por imagem <output id="durationOut">4 s</output></label><input id="duration" type="range" min="2" max="15" value="4"></div>
+      </section>
+    </aside>
+    <section class="workspace">
+      <div class="stage-head"><div><span class="status-dot"></span>Prévia em loop</div><span id="counter">0 imagens</span></div>
+      <div id="frameWrap" class="stage-wrap"><div id="stage" style="--ratio: 16 / 9"><div id="placeholder"><span>◈</span><b>Sua apresentação aparece aqui</b><small>Adicione imagens no painel ao lado</small></div><img id="currentImage" alt=""><div id="brandOverlay" class="cc hidden"><img id="logoOverlay" alt="Logo"><span id="textOverlay"></span></div></div></div>
+      <div class="transport"><button id="prev" aria-label="Anterior">‹</button><button id="play" class="primary">▶ Reproduzir em loop</button><button id="next" aria-label="Próxima">›</button></div>
+      <p class="hint">A apresentação reinicia automaticamente após a última imagem, como um GIF.</p>
+    </section>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>
