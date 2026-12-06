@@ -102,7 +102,25 @@ async function drawSlide(canvas, context, slide, logo) {
   if (logo) { const size = width * (+$('#logoSize').value / 100); context.drawImage(logo, width * state.logoX / 100 - size / 2, height * state.logoY / 100 - size / 2, size, size * logo.height / logo.width); }
   else if ($('#brandText').value.trim()) { context.font = `bold ${Math.max(18, width * .04)}px sans-serif`; context.fillStyle = 'white'; context.textAlign = 'center'; context.textBaseline = 'middle'; context.shadowColor = '#000'; context.shadowBlur = 5; context.fillText($('#brandText').value.trim(), width * state.logoX / 100, height * state.logoY / 100); context.shadowBlur = 0; }
 }
-function exportSize() { const portrait = getComputedStyle(stage).getPropertyValue('--ratio').trim() === '9 / 16'; return portrait ? { width: 540, height: 960 } : { width: 960, height: 540 }; }
+function qualitySettings(level) {
+  const settings = {
+    leve: { landscape: [854, 480], portrait: [480, 854], bitrate: 5000000 },
+    hd: { landscape: [1280, 720], portrait: [720, 1280], bitrate: 12000000 },
+    maxima: { landscape: [1920, 1080], portrait: [1080, 1920], bitrate: 22000000 }
+  }[level] || { landscape: [1280, 720], portrait: [720, 1280], bitrate: 12000000 };
+  const portrait = getComputedStyle(stage).getPropertyValue('--ratio').trim() === '9 / 16', size = portrait ? settings.portrait : settings.landscape;
+  return { width: size[0], height: size[1], bitrate: settings.bitrate };
+}
+function askQuality(kind) {
+  return new Promise(resolve => {
+    const dialog = document.createElement('div'); dialog.className = 'quality-dialog';
+    dialog.innerHTML = `<div class="quality-card"><button class="quality-close" aria-label="Fechar">×</button><span>ANTES DE SALVAR</span><h2>Escolha a qualidade do ${kind}</h2><p>Maior qualidade deixa o arquivo maior e a criação mais demorada.</p><div class="quality-options"><button data-quality="leve"><b>Leve</b><small>480p · arquivo menor</small></button><button data-quality="hd" class="chosen"><b>HD</b><small>720p · recomendado</small></button><button data-quality="maxima"><b>Máxima</b><small>1080p · mais nitidez</small></button></div></div>`;
+    const close = value => { dialog.remove(); resolve(value); };
+    dialog.querySelector('.quality-close').onclick = () => close(null);
+    dialog.querySelectorAll('[data-quality]').forEach(button => button.onclick = () => close(button.dataset.quality));
+    dialog.onclick = event => { if (event.target === dialog) close(null); }; document.body.append(dialog);
+  });
+}
 function download(blob, name) { const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = name; link.click(); setTimeout(() => URL.revokeObjectURL(link.href), 8000); }
 function setBusy(button, text) { button.disabled = true; button.dataset.label = button.textContent; button.textContent = text; }
 function clearBusy(button) { button.disabled = false; button.textContent = button.dataset.label || button.textContent; }
@@ -110,10 +128,11 @@ function pause(milliseconds) { return new Promise(resolve => setTimeout(resolve,
 
 async function exportGifHD() {
   if (!state.slides.length) return toast('Adicione imagens antes de exportar.');
+  const quality = await askQuality('GIF'); if (!quality) return;
   const button = $('#exportGifBtn'); setBusy(button, 'Preparando GIF HD…');
   try {
     const { GIFEncoder, quantize, applyPalette } = await import('https://cdn.jsdelivr.net/npm/gifenc@1.0.3/+esm');
-    const { width, height } = exportSize(), canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height;
+    const { width, height } = qualitySettings(quality), canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height;
     const context = canvas.getContext('2d', { willReadFrequently: true }), encoder = GIFEncoder(), logo = state.logo ? await loadImage(state.logo) : null;
     for (let index = 0; index < state.slides.length; index++) {
       const slide = state.slides[index]; await drawSlide(canvas, context, slide, logo);
@@ -126,13 +145,13 @@ async function exportGifHD() {
   finally { clearBusy(button); }
 }
 
-async function exportMp4Direct(button) {
+async function exportMp4Direct(button, quality) {
   if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) return false;
   const types = ['video/mp4;codecs=avc1.42E01E', 'video/mp4'];
   const type = types.find(candidate => MediaRecorder.isTypeSupported(candidate));
   if (!type) return false;
-  const { width, height } = exportSize(), canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height;
-  const stream = canvas.captureStream(30), chunks = [], recorder = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 8500000 });
+  const { width, height, bitrate } = qualitySettings(quality), canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height;
+  const stream = canvas.captureStream(30), chunks = [], recorder = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: bitrate });
   const finished = new Promise((resolve, reject) => { recorder.onstop = () => resolve(); recorder.onerror = () => reject(new Error('O gravador de vídeo foi interrompido.')); });
   recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
   const context = canvas.getContext('2d'), logo = state.logo ? await loadImage(state.logo) : null;
@@ -151,9 +170,10 @@ async function exportMp4Direct(button) {
 
 async function exportMp4() {
   if (!state.slides.length) return toast('Adicione imagens antes de exportar.');
+  const quality = await askQuality('MP4'); if (!quality) return;
   const button = $('#exportMp4Btn'); setBusy(button, 'Preparando vídeo…');
   try {
-    if (await exportMp4Direct(button)) return;
+    if (await exportMp4Direct(button, quality)) return;
     button.textContent = 'Baixando conversor…';
     const [{ FFmpeg }, { toBlobURL, fetchFile }] = await Promise.all([
       import('https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/esm/index.js'),
@@ -162,7 +182,7 @@ async function exportMp4() {
     const ffmpeg = new FFmpeg(), base = 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd';
     ffmpeg.on('progress', ({ progress }) => { if (progress > 0) button.textContent = `Criando MP4 ${Math.min(99, Math.round(progress * 100))}%`; });
     await ffmpeg.load({ coreURL: await toBlobURL(`${base}/ffmpeg-core.js`, 'text/javascript'), wasmURL: await toBlobURL(`${base}/ffmpeg-core.wasm`, 'application/wasm') });
-    const { width, height } = exportSize(), canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height;
+    const { width, height } = qualitySettings(quality), canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height;
     const context = canvas.getContext('2d'), logo = state.logo ? await loadImage(state.logo) : null, entries = [];
     for (let index = 0; index < state.slides.length; index++) {
       button.textContent = `Preparando imagem ${index + 1} de ${state.slides.length}…`; await drawSlide(canvas, context, state.slides[index], logo);
@@ -183,3 +203,4 @@ try { const saved = JSON.parse(localStorage.getItem('loop-brand')); if (saved) {
 const styles = document.createElement('style');
 styles.textContent = `body{padding-top:82px}header{position:fixed!important;top:0;left:0;right:0;z-index:50;height:82px;background:linear-gradient(112deg,#151527 0%,#26264d 52%,#34265d 100%);border-bottom:3px solid #ff7b52;box-shadow:0 8px 25px #211b4730;padding:0 44px;overflow:hidden}header:after{content:'';position:absolute;width:420px;height:180px;border-radius:50%;right:18%;top:-100px;background:#fe795044;filter:blur(12px)}.brand,.head-actions{z-index:1}.brand{color:#fff;font-size:20px;letter-spacing:.02em}.brand>b{width:43px;height:43px;background:linear-gradient(135deg,#ff9c5f,#f4514b);box-shadow:0 7px 14px #0004;font-size:18px}.brand small{color:#c7c6e2;font-size:11px}.head-actions button{background:#ffffff14;color:#fff;border-color:#ffffff55;backdrop-filter:blur(5px);font-weight:600;padding:11px 16px}.head-actions .accent{background:linear-gradient(135deg,#ff9a61,#fa5549);border-color:transparent;box-shadow:0 8px 18px #0004}.editor{top:82px!important;max-height:calc(100vh - 82px)!important;background:linear-gradient(180deg,#26254b 0%,#30245a 100%);border-right:0;box-shadow:10px 0 27px #29224d20;padding:20px 21px}.editor section{background:#ffffff12;border:1px solid #ffffff1e;border-radius:13px;padding:15px;margin-bottom:14px;box-shadow:inset 0 1px #ffffff12}.editor section:nth-child(2){border-left:4px solid #65d7e5}.editor section:nth-child(3){border-left:4px solid #f6bb61}.editor section:nth-child(4){border-left:4px solid #d88afd}.editor h2{color:#fff;letter-spacing:.12em;font-size:11px}.editor label,.editor .range-label{color:#e8e6ff}.editor .tip{color:#bbb8df}.editor .upload{background:#ff79521a;border-color:#ff9d83;color:#ffb69f}.editor select,.editor #brandText{border:1px solid #ffffff45;background:#ffffffeb;color:#302c40}.editor .segmented button{background:#17162f;border-color:#ffffff25;color:#dedcf5}.editor .segmented .active{background:linear-gradient(135deg,#ff865b,#fa5b61);border-color:transparent}.editor .slide-row{background:#ffffffed;border-color:transparent;box-shadow:0 3px 8px #0002;transition:.2s}.editor .slide-row.active{background:#fff2ec;border-color:#ff805f;box-shadow:0 6px 13px #0003}.editor .slide-row:hover{transform:translateX(3px);background:#fff}.editor input[type=range]{accent-color:#ff8a60}.check{color:#eeecff!important}#currentImage{cursor:grab;touch-action:none}#currentImage:active{cursor:grabbing}#toast{top:96px;bottom:auto;z-index:80;min-width:285px;max-width:min(550px,88vw);text-align:center;padding:13px 20px 13px 43px;border:1px solid #ffffff45;border-radius:14px;background:linear-gradient(110deg,#242449ee,#4a3479ee);box-shadow:0 16px 36px #17132b55;color:#fff;backdrop-filter:blur(10px);font-weight:600}#toast:before{content:'✦';position:absolute;left:15px;top:11px;color:#ffb56c;font-size:17px}.frame-wrap{transition:transform .28s ease,filter .28s ease}.frame-wrap:hover{transform:perspective(1100px) rotateX(1.2deg) rotateY(-1.2deg) translateY(-4px);filter:drop-shadow(0 28px 32px #82796c55)}.timeline-card{border-bottom-color:var(--card);transition:transform .2s,box-shadow .2s}.timeline-card:hover{transform:translateY(-5px) rotate(-1deg);box-shadow:0 10px 16px #756d6330}.dragging{opacity:.4}@media(max-width:800px){body{padding-top:72px}header{height:72px;padding:0 17px}.brand{font-size:17px}.brand>b{width:36px;height:36px}.editor{top:72px!important;max-height:none!important}.head-actions button{padding:9px 10px;font-size:11px}.head-actions #previewBtn{display:none}#toast{top:83px;font-size:11px;padding:11px 15px 11px 37px}}`;
 document.head.append(styles);
+styles.textContent += `.quality-dialog{position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:20px;background:#11102b9c;backdrop-filter:blur(7px);animation:fade .2s ease}.quality-card{width:min(560px,100%);position:relative;background:linear-gradient(145deg,#282650,#453173);border:1px solid #ffffff44;border-radius:22px;padding:28px;color:#fff;box-shadow:0 30px 70px #09071999;text-align:center}.quality-card>span{color:#ffbd77;font-size:10px;font-weight:700;letter-spacing:.16em}.quality-card h2{color:#fff;text-transform:none;font-size:23px;letter-spacing:0;margin:8px 0}.quality-card p{margin:0 0 20px;color:#ded9f1;font-size:13px}.quality-close{position:absolute;right:14px;top:11px;border:0;background:#ffffff19;color:#fff;border-radius:50%;font-size:22px;padding:0;width:31px;height:31px}.quality-options{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.quality-options button{min-height:104px;background:#ffffff12;border:1px solid #ffffff32;color:#fff;border-radius:13px;padding:12px 8px;transition:.18s}.quality-options button:hover,.quality-options .chosen{background:linear-gradient(145deg,#ff9660,#fa5a52);border-color:transparent;transform:translateY(-3px);box-shadow:0 9px 18px #160f3255}.quality-options b,.quality-options small{display:block}.quality-options b{font-size:15px;margin-bottom:7px}.quality-options small{font-size:10px;color:#eee9ff}@media(max-width:500px){.quality-card{padding:24px 15px}.quality-options{gap:6px}.quality-options button{min-height:90px}.quality-card h2{font-size:19px}}`;
