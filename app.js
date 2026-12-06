@@ -106,6 +106,7 @@ function exportSize() { const portrait = getComputedStyle(stage).getPropertyValu
 function download(blob, name) { const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = name; link.click(); setTimeout(() => URL.revokeObjectURL(link.href), 8000); }
 function setBusy(button, text) { button.disabled = true; button.dataset.label = button.textContent; button.textContent = text; }
 function clearBusy(button) { button.disabled = false; button.textContent = button.dataset.label || button.textContent; }
+function pause(milliseconds) { return new Promise(resolve => setTimeout(resolve, milliseconds)); }
 
 async function exportGifHD() {
   if (!state.slides.length) return toast('Adicione imagens antes de exportar.');
@@ -125,10 +126,34 @@ async function exportGifHD() {
   finally { clearBusy(button); }
 }
 
+async function exportMp4Direct(button) {
+  if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) return false;
+  const types = ['video/mp4;codecs=avc1.42E01E', 'video/mp4'];
+  const type = types.find(candidate => MediaRecorder.isTypeSupported(candidate));
+  if (!type) return false;
+  const { width, height } = exportSize(), canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height;
+  const stream = canvas.captureStream(30), chunks = [], recorder = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 8500000 });
+  const finished = new Promise((resolve, reject) => { recorder.onstop = () => resolve(); recorder.onerror = () => reject(new Error('O gravador de vídeo foi interrompido.')); });
+  recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
+  const context = canvas.getContext('2d'), logo = state.logo ? await loadImage(state.logo) : null;
+  recorder.start(1000);
+  for (let index = 0; index < state.slides.length; index++) {
+    button.textContent = `Gravando vídeo ${index + 1} de ${state.slides.length}…`;
+    await drawSlide(canvas, context, state.slides[index], logo);
+    await pause(state.slides[index].duration * 1000);
+  }
+  recorder.stop(); await finished; stream.getTracks().forEach(track => track.stop());
+  if (!chunks.length) throw new Error('O navegador não entregou o arquivo de vídeo.');
+  download(new Blob(chunks, { type: 'video/mp4' }), 'apresentacao-loop.mp4');
+  toast('MP4 pronto. Envie pelo WhatsApp como vídeo para manter a qualidade.', 5200);
+  return true;
+}
+
 async function exportMp4() {
   if (!state.slides.length) return toast('Adicione imagens antes de exportar.');
   const button = $('#exportMp4Btn'); setBusy(button, 'Preparando vídeo…');
   try {
+    if (await exportMp4Direct(button)) return;
     button.textContent = 'Baixando conversor…';
     const [{ FFmpeg }, { toBlobURL, fetchFile }] = await Promise.all([
       import('https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/esm/index.js'),
@@ -149,7 +174,7 @@ async function exportMp4() {
     button.textContent = 'Criando MP4…'; await ffmpeg.exec(['-f', 'concat', '-safe', '0', '-i', 'lista.txt', '-vf', 'format=yuv420p', '-c:v', 'libx264', '-movflags', '+faststart', 'apresentacao-loop.mp4']);
     const data = await ffmpeg.readFile('apresentacao-loop.mp4'); download(new Blob([data], { type: 'video/mp4' }), 'apresentacao-loop.mp4'); ffmpeg.terminate();
     toast('MP4 pronto. Envie pelo WhatsApp como vídeo para manter a qualidade.', 5200);
-  } catch (error) { console.error(error); toast('O conversor de vídeo não conseguiu carregar. Verifique a internet da empresa e tente de novo.', 6200); }
+  } catch (error) { console.error(error); toast(`Não foi possível criar o MP4: ${error.message || 'o navegador bloqueou a gravação.'}`, 6500); }
   finally { clearBusy(button); }
 }
 $('#exportGifBtn').onclick = exportGifHD; $('#exportMp4Btn').onclick = exportMp4;
