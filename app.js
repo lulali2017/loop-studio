@@ -1,37 +1,160 @@
-const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
-async function exportGifDirect(){if(!state.slides.length)return toast('Adicione imagens antes de exportar.');const button=$('#exportBtn');button.disabled=true;button.textContent='Iniciando GIF…';try{const lib=await import('https://cdn.jsdelivr.net/npm/gifenc@1.0.3/+esm'),{GIFEncoder,quantize,applyPalette}=lib,portrait=getComputedStyle(stage).getPropertyValue('--ratio').trim()==='9 / 16',w=portrait?300:400,h=portrait?533:225,canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;const ctx=canvas.getContext('2d'),encoder=GIFEncoder(),logo=state.logo?await loadImage(state.logo):null;for(let n=0;n<state.slides.length;n++){const slide=state.slides[n],source=await loadImage(slide.src);ctx.fillStyle='#151515';ctx.fillRect(0,0,w,h);const scale=Math.min(w/source.width,h/source.height),sw=source.width*scale,sh=source.height*scale;ctx.drawImage(source,(w-sw)*((slide.x??50)/100),(h-sh)*((slide.y??50)/100),sw,sh);if(logo){const size=w*(+$('#logoSize').value/100);ctx.drawImage(logo,w*state.logoX/100-size/2,h*state.logoY/100-size/2,size,size*logo.height/logo.width)}else if($('#brandText').value.trim()){ctx.font=`bold ${Math.max(14,w*.04)}px sans-serif`;ctx.fillStyle='white';ctx.textAlign='center';ctx.fillText($('#brandText').value.trim(),w*state.logoX/100,h*state.logoY/100)}const rgba=ctx.getImageData(0,0,w,h).data,palette=quantize(rgba,128,{format:'rgb444'}),indexed=applyPalette(rgba,palette,'rgb444');encoder.writeFrame(indexed,w,h,{palette,delay:slide.duration*1000,repeat:n===0?0:undefined});button.textContent=`Gerando GIF ${Math.round((n+1)/state.slides.length*100)}%`;await new Promise(requestAnimationFrame)}encoder.finish();const blob=new Blob([encoder.bytes()],{type:'image/gif'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='apresentacao-loop.gif';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);toast('GIF pronto para enviar pelo WhatsApp.')}catch(err){toast('Não foi possível criar o GIF neste navegador.');console.error(err)}finally{button.disabled=false;button.textContent='⇩ Exportar GIF'}}setTimeout(()=>$('#exportBtn').onclick=exportGifDirect,150);
-let reorderFrom=null;function activateReorder(){$$('.slide-row,.timeline-card').forEach(el=>{el.draggable=true;el.ondragstart=()=>{reorderFrom=+el.dataset.index;el.classList.add('dragging')};el.ondragend=()=>el.classList.remove('dragging');el.ondragover=e=>e.preventDefault();el.ondrop=e=>{e.preventDefault();const to=+el.dataset.index;if(reorderFrom===null||reorderFrom===to)return;const active=selected(),[moved]=state.slides.splice(reorderFrom,1);state.slides.splice(to,0,moved);state.index=state.slides.indexOf(active);reorderFrom=null;show(false);toast('Ordem das imagens atualizada.')}})}new MutationObserver(activateReorder).observe(document.body,{childList:true,subtree:true});
-const fixedHeader=document.createElement('style');fixedHeader.textContent=`body{padding-top:82px}header{position:fixed!important;top:0;left:0;right:0;z-index:50}.editor{top:82px!important;max-height:calc(100vh - 82px)!important}@media(max-width:800px){body{padding-top:72px}.editor{top:72px!important;max-height:none!important}}`;document.head.append(fixedHeader);
-async function exportGifFast(){if(!state.slides.length)return toast('Adicione imagens antes de exportar.');if(!window.GIF)return toast('O gerador ainda está carregando. Atualize a página e tente novamente.');const button=$('#exportBtn');button.disabled=true;button.textContent='Preparando GIF…';let finished=false,watchdog;try{const portrait=getComputedStyle(stage).getPropertyValue('--ratio').trim()==='9 / 16',w=portrait?360:480,h=portrait?640:270,canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;const ctx=canvas.getContext('2d'),gif=new GIF({workers:1,quality:18,width:w,height:h,repeat:0,workerScript:'gif.worker.js'}),logo=state.logo?await loadImage(state.logo):null;for(const slide of state.slides){const source=await loadImage(slide.src);ctx.fillStyle='#151515';ctx.fillRect(0,0,w,h);const scale=Math.min(w/source.width,h/source.height),sw=source.width*scale,sh=source.height*scale,px=(slide.x??50)/100,py=(slide.y??50)/100;ctx.drawImage(source,(w-sw)*px,(h-sh)*py,sw,sh);if(logo){const size=w*(+$('#logoSize').value/100);ctx.drawImage(logo,w*state.logoX/100-size/2,h*state.logoY/100-size/2,size,size*logo.height/logo.width)}else if($('#brandText').value.trim()){ctx.font=`bold ${Math.max(16,w*.04)}px sans-serif`;ctx.fillStyle='white';ctx.textAlign='center';ctx.fillText($('#brandText').value.trim(),w*state.logoX/100,h*state.logoY/100)}gif.addFrame(ctx,{copy:true,delay:slide.duration*1000})}const reset=()=>{clearTimeout(watchdog);button.disabled=false;button.textContent='⇩ Exportar GIF'};gif.on('progress',p=>button.textContent=`Gerando GIF ${Math.round(p*100)}%`);gif.on('finished',blob=>{if(finished)return;finished=true;reset();const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='apresentacao-loop.gif';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);toast('GIF pronto para enviar pelo WhatsApp.')});gif.on('abort',()=>{if(finished)return;finished=true;reset();toast('A exportação demorou demais. Tente com menos imagens.')});watchdog=setTimeout(()=>{if(!finished&&gif.abort)gif.abort()},45000);gif.render()}catch(err){clearTimeout(watchdog);button.disabled=false;button.textContent='⇩ Exportar GIF';toast('Não foi possível iniciar o GIF. Atualize a página e tente novamente.')}}
-setTimeout(()=>$('#exportBtn').onclick=exportGifFast,0);
-const dragStyle=document.createElement('style');dragStyle.textContent=`#currentImage{cursor:grab;touch-action:none}#currentImage:active{cursor:grabbing}.image-drag-hint{position:absolute;z-index:3;right:10px;bottom:9px;color:#fff;background:#16142b99;border:1px solid #fff4;border-radius:7px;padding:5px 8px;font-size:10px;pointer-events:none}`;document.head.append(dragStyle);
-const toastTheme=document.createElement('style');toastTheme.textContent=`#toast{top:96px;bottom:auto;z-index:20;min-width:285px;max-width:min(520px,88vw);text-align:center;padding:13px 20px 13px 43px;border:1px solid #ffffff45;border-radius:14px;background:linear-gradient(110deg,#242449ee,#4a3479ee);box-shadow:0 16px 36px #17132b55;color:#fff;backdrop-filter:blur(10px);font-weight:600}#toast:before{content:'✦';position:absolute;left:15px;top:11px;color:#ffb56c;font-size:17px}#toast.show{animation:noticeIn .35s cubic-bezier(.2,.8,.25,1) both}@keyframes noticeIn{from{opacity:0;transform:translate(-50%,-18px) scale(.94)}to{opacity:1;transform:translate(-50%,0) scale(1)}}@media(max-width:800px){#toast{top:83px;font-size:11px;padding:11px 15px 11px 37px}}`;document.head.append(toastTheme);
-const visualTheme=document.createElement('style');visualTheme.textContent=`header{height:82px;background:linear-gradient(112deg,#151527 0%,#26264d 52%,#34265d 100%);border-bottom:3px solid #ff7b52;box-shadow:0 8px 25px #211b4730;padding:0 44px;position:relative;overflow:hidden}header:after{content:'';position:absolute;width:420px;height:180px;border-radius:50%;right:18%;top:-100px;background:#fe795044;filter:blur(12px)}.brand,.head-actions{z-index:1}.brand{color:#fff;font-size:20px;letter-spacing:.02em}.brand>b{width:43px;height:43px;background:linear-gradient(135deg,#ff9c5f,#f4514b);box-shadow:0 7px 14px #0004;font-size:18px}.brand small{color:#c7c6e2;font-size:11px}.head-actions button{background:#ffffff14;color:#fff;border-color:#ffffff55;backdrop-filter:blur(5px);font-weight:600;padding:11px 16px}.head-actions .accent{background:linear-gradient(135deg,#ff9a61,#fa5549);border-color:transparent;box-shadow:0 8px 18px #0004}.editor{background:linear-gradient(180deg,#26254b 0%,#30245a 100%);border-right:0;box-shadow:10px 0 27px #29224d20;padding:20px 21px}.editor section{background:#ffffff12;border:1px solid #ffffff1e;border-radius:13px;padding:15px;margin-bottom:14px;box-shadow:inset 0 1px #ffffff12}.editor section:nth-child(2){border-left:4px solid #65d7e5}.editor section:nth-child(3){border-left:4px solid #f6bb61}.editor section:nth-child(4){border-left:4px solid #d88afd}.editor h2{color:#fff;letter-spacing:.12em;font-size:11px}.editor label,.editor .range-label{color:#e8e6ff}.editor .tip{color:#bbb8df}.editor .upload{background:#ff79521a;border-color:#ff9d83;color:#ffb69f}.editor .upload:hover{background:#ff79523a}.editor select,.editor #brandText{border:1px solid #ffffff45;background:#ffffffeb;color:#302c40}.editor .segmented button{background:#17162f;border-color:#ffffff25;color:#dedcf5}.editor .segmented .active{background:linear-gradient(135deg,#ff865b,#fa5b61);border-color:transparent}.editor .slide-row{background:#ffffffed;border-color:transparent;box-shadow:0 3px 8px #0002;transition:.2s}.editor .slide-row.active{background:#fff2ec;border-color:#ff805f;box-shadow:0 6px 13px #0003}.editor .slide-row:hover{transform:translateX(3px);background:#fff}.editor input[type=range]{accent-color:#ff8a60}.check{color:#eeecff!important}@media(max-width:800px){header{padding:0 17px;height:72px}.brand{font-size:17px}.brand>b{width:36px;height:36px}}`;document.head.append(visualTheme);
-const state={slides:[],index:0,playing:false,timer:null,logo:'',logoX:50,logoY:50,positioned:false};
-const img=$('#currentImage'),stage=$('#stage'),overlay=$('#brandOverlay');
-const defaults={duration:4,enter:'fade',during:'kenburns'};
-function toast(message){const t=$('#toast');t.textContent=message;t.classList.add('show');clearTimeout(t._timer);t._timer=setTimeout(()=>t.classList.remove('show'),2800)}
-function selected(){return state.slides[state.index]}
-function resetAnimation(){img.className='';void img.offsetWidth}
-function refreshControls(){const s=selected();if(!s)return;$('#duration').value=s.duration;$('#durationOut').textContent=s.duration+' s';$('#enter').value=s.enter;$('#during').value=s.during}
-function renderList(){const list=$('#slideList');if(!state.slides.length){list.innerHTML='<p>Adicione uma ou mais imagens.</p>';return}list.innerHTML=state.slides.map((s,i)=>`<div class="slide-row ${i===state.index?'active':''}" data-index="${i}"><img src="${s.src}"><span>Imagem ${i+1}</span><button data-remove="${i}" title="Excluir">×</button></div>`).join('');$$('.slide-row').forEach(el=>el.onclick=e=>{if(e.target.closest('[data-remove]'))return;state.index=+el.dataset.index;show(false)});$$('[data-remove]').forEach(b=>b.onclick=()=>{state.slides.splice(+b.dataset.remove,1);state.index=Math.max(0,Math.min(state.index,state.slides.length-1));show(false);renderTimeline()})}
-function renderTimeline(){const track=$('#timelineTrack');if(!state.slides.length){track.innerHTML='<p>As imagens aparecerão aqui na ordem em que você adicioná-las.</p>';return}track.innerHTML=state.slides.map((s,i)=>`<article class="timeline-card ${i===state.index?'active':''}" data-index="${i}" style="--card:${['#ff8e66','#72c6d5','#b991f1','#f2ba5e','#6acb9c'][i%5]}"><img src="${s.src}"><em>${s.duration}s</em><small>${i+1}. ${labelFor(s.enter)}</small></article>`).join('');$$('.timeline-card').forEach(c=>c.onclick=()=>{state.index=+c.dataset.index;show(false)})}
-function labelFor(effect){return {fade:'Suave','slide-left':'← Entrada','slide-right':'Entrada →','turn-right':'Virar →','turn-left':'← Virar','turn-up':'Virar ↑','turn-down':'Virar ↓',zoom:'Zoom',none:'Sem efeito'}[effect]||effect}
-function show(schedule=true){clearTimeout(state.timer);if(!state.slides.length){stage.classList.remove('show');$('#counter').textContent='Sem imagens';renderList();renderTimeline();return}state.index=(state.index+state.slides.length)%state.slides.length;const current=selected();resetAnimation();img.src=current.src;img.style.objectPosition=`${current.x??50}% ${current.y??50}%`;stage.classList.add('show');if(current.enter!=='none')img.classList.add('anim-'+current.enter);if(current.during==='kenburns')img.classList.add('motion');$('#counter').textContent=`${state.index+1} de ${state.slides.length} imagens`;renderList();renderTimeline();refreshControls();if(state.playing&&schedule)state.timer=setTimeout(()=>{state.index++;show()},current.duration*1000)}
-$('#images').onchange=e=>{[...e.target.files].filter(f=>f.type.startsWith('image/')).forEach(f=>{const reader=new FileReader;reader.onload=()=>{state.slides.push({src:reader.result,...defaults,x:50,y:50});if(state.slides.length===1)show(false);else{renderList();renderTimeline()}};reader.readAsDataURL(f)});e.target.value=''};
-$$('#orientation button').forEach(b=>b.onclick=()=>{$$('#orientation button').forEach(x=>x.classList.remove('active'));b.classList.add('active');stage.style.setProperty('--ratio',b.dataset.ratio)});
-$('#frame').onchange=e=>{const wrap=$('#frameWrap');wrap.className='frame-wrap';if(e.target.value!=='none')wrap.classList.add(e.target.value)};
-function updateBrand(){const text=$('#brandText').value.trim();$('#logoOverlay').src=state.logo;$('#logoOverlay').classList.toggle('hidden',!state.logo);$('#textOverlay').textContent=state.logo?'':text;overlay.classList.toggle('hidden',!state.logo&&!text);overlay.style.width=$('#logoSize').value+'%';$('#logoSizeOut').textContent=$('#logoSize').value+'%';moveLogo(state.logoX,state.logoY);if($('#saveLogo').checked)localStorage.setItem('loop-brand',JSON.stringify({logo:state.logo,text,size:$('#logoSize').value,x:state.logoX,y:state.logoY}))}
-function moveLogo(x,y){state.logoX=Math.max(3,Math.min(97,x));state.logoY=Math.max(3,Math.min(97,y));overlay.style.left=state.logoX+'%';overlay.style.top=state.logoY+'%'}
-$('#brandText').oninput=updateBrand;$('#logoSize').oninput=updateBrand;$('#saveLogo').onchange=()=>{if($('#saveLogo').checked){updateBrand();toast('A marca será lembrada neste aparelho.')}else{localStorage.removeItem('loop-brand');toast('A marca não será guardada.')}};
-$('#logo').onchange=e=>{const file=e.target.files[0];if(!file)return;const reader=new FileReader;reader.onload=()=>{state.logo=reader.result;const wantsSave=confirm('Deseja guardar esta logo neste aparelho para usar nas próximas apresentações?');$('#saveLogo').checked=wantsSave;updateBrand();toast(wantsSave?'Logo guardada neste aparelho.':'Logo adicionada só para esta apresentação.')};reader.readAsDataURL(file)};
-const stored=localStorage.getItem('loop-brand');if(stored){try{const saved=JSON.parse(stored);state.logo=saved.logo||'';state.logoX=saved.x||50;state.logoY=saved.y||50;$('#brandText').value=saved.text||'';$('#logoSize').value=saved.size||16;$('#saveLogo').checked=true;updateBrand()}catch{localStorage.removeItem('loop-brand')}}
-let dragging=false;overlay.addEventListener('pointerdown',e=>{dragging=true;overlay.setPointerCapture(e.pointerId)});overlay.addEventListener('pointermove',e=>{if(!dragging)return;const rect=stage.getBoundingClientRect();moveLogo((e.clientX-rect.left)/rect.width*100,(e.clientY-rect.top)/rect.height*100);if($('#saveLogo').checked)updateBrand()});overlay.addEventListener('pointerup',()=>dragging=false);overlay.addEventListener('pointercancel',()=>dragging=false);let imageDragging=false;img.addEventListener('pointerdown',e=>{if(!selected())return;imageDragging=true;img.setPointerCapture(e.pointerId);toast('Arraste para posicionar a imagem sem cortar.')});img.addEventListener('pointermove',e=>{if(!imageDragging||!selected())return;const rect=stage.getBoundingClientRect();selected().x=Math.max(0,Math.min(100,(e.clientX-rect.left)/rect.width*100));selected().y=Math.max(0,Math.min(100,(e.clientY-rect.top)/rect.height*100));img.style.objectPosition=`${selected().x}% ${selected().y}%`});img.addEventListener('pointerup',()=>imageDragging=false);img.addEventListener('pointercancel',()=>imageDragging=false);
-function applyValue(key,value,scope){if(!selected())return;const targets=scope==='all'?state.slides:[selected()];targets.forEach(s=>s[key]=value);show(false)}
-$('#duration').oninput=e=>{const val=+e.target.value;$('#durationOut').textContent=val+' s';applyValue('duration',val,$('#durationScope').value)};
-$('#enter').onchange=e=>applyValue('enter',e.target.value,$('#transitionScope').value);$('#during').onchange=e=>applyValue('during',e.target.value,$('#transitionScope').value);
-function toggle(){if(!state.slides.length){toast('Adicione imagens antes de iniciar a prévia.');return}state.playing=!state.playing;const label=state.playing?'❚❚ Pausar':'▶ Reproduzir em loop';$('#play').textContent=label;$('#previewBtn').textContent=label;if(state.playing)show();else clearTimeout(state.timer)}$('#play').onclick=toggle;$('#previewBtn').onclick=toggle;$('#next').onclick=()=>{state.index++;show(false)};$('#prev').onclick=()=>{state.index--;show(false)};
-function loadImage(src){return new Promise((resolve,reject)=>{const image=new Image;image.onload=()=>resolve(image);image.onerror=reject;image.src=src})}
-async function exportGif(){if(!state.slides.length)return toast('Adicione imagens antes de exportar.');if(!window.GIF)return toast('O gerador ainda está carregando. Espere alguns segundos e tente novamente.');const button=$('#exportBtn');button.disabled=true;button.textContent='Preparando GIF…';try{const portrait=getComputedStyle(stage).getPropertyValue('--ratio').trim()==='9 / 16',w=portrait?540:800,h=portrait?960:450,canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;const ctx=canvas.getContext('2d'),gif=new GIF({workers:1,quality:12,width:w,height:h,repeat:0,workerScript:'gif.worker.js'}),logo=state.logo?await loadImage(state.logo):null;for(const slide of state.slides){const source=await loadImage(slide.src);ctx.fillStyle='#151515';ctx.fillRect(0,0,w,h);const scale=Math.min(w/source.width,h/source.height),sw=source.width*scale,sh=source.height*scale;ctx.drawImage(source,(w-sw)/2,(h-sh)/2,sw,sh);if(logo){const size=w*(+$('#logoSize').value/100);ctx.drawImage(logo,w*state.logoX/100-size/2,h*state.logoY/100-size/2,size,size*logo.height/logo.width)}else if($('#brandText').value.trim()){ctx.font=`bold ${Math.max(18,w*.04)}px sans-serif`;ctx.fillStyle='white';ctx.textAlign='center';ctx.fillText($('#brandText').value.trim(),w*state.logoX/100,h*state.logoY/100)}gif.addFrame(ctx,{copy:true,delay:slide.duration*1000})}const done=blob=>{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='apresentacao-loop.gif';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);button.disabled=false;button.textContent='⇩ Exportar GIF';toast('GIF pronto para enviar pelo WhatsApp.')};gif.on('finished',done);gif.on('abort',()=>{button.disabled=false;button.textContent='⇩ Exportar GIF';toast('A exportação foi interrompida. Tente novamente com menos imagens.')});gif.render()}catch(err){button.disabled=false;button.textContent='⇩ Exportar GIF';toast('Não foi possível gerar o GIF. Atualize a página e tente novamente.')}}
-$('#exportBtn').onclick=exportGif;
-const depth=document.createElement('style');depth.textContent=`.frame-wrap{transition:transform .28s ease,filter .28s ease}.frame-wrap:hover{transform:perspective(1100px) rotateX(1.2deg) rotateY(-1.2deg) translateY(-4px);filter:drop-shadow(0 28px 32px #82796c55)}.timeline-card{border-bottom-color:var(--card);transition:transform .2s,box-shadow .2s}.timeline-card:hover{transform:translateY(-5px) rotate(-1deg);box-shadow:0 10px 16px #756d6330}.editor button:hover,.editor .upload:hover,.head-actions button:hover{transform:translateY(-1px);box-shadow:0 4px 12px #7a695a20}.accent:hover{filter:brightness(1.05)}`;document.head.append(depth);
+const $ = selector => document.querySelector(selector);
+const $$ = selector => [...document.querySelectorAll(selector)];
+const state = { slides: [], index: 0, playing: false, timer: null, logo: '', logoX: 50, logoY: 50 };
+const defaults = { duration: 4, enter: 'fade', during: 'kenburns', x: 50, y: 50 };
+const image = $('#currentImage'), stage = $('#stage'), overlay = $('#brandOverlay');
+
+function toast(message, milliseconds = 3200) {
+  const node = $('#toast'); node.textContent = message; node.classList.add('show');
+  clearTimeout(node._timer); node._timer = setTimeout(() => node.classList.remove('show'), milliseconds);
+}
+function selected() { return state.slides[state.index]; }
+function labelFor(effect) { return ({ fade: 'Suave', 'slide-left': '← Entrada', 'slide-right': 'Entrada →', 'turn-right': 'Virar →', 'turn-left': '← Virar', 'turn-up': 'Virar ↑', 'turn-down': 'Virar ↓', zoom: 'Zoom', none: 'Sem efeito' })[effect] || effect; }
+function loadImage(src) { return new Promise((resolve, reject) => { const picture = new Image(); picture.onload = () => resolve(picture); picture.onerror = reject; picture.src = src; }); }
+function waitFrame() { return new Promise(requestAnimationFrame); }
+
+function renderList() {
+  const list = $('#slideList');
+  if (!state.slides.length) { list.innerHTML = '<p>Adicione uma ou mais imagens.</p>'; return; }
+  list.innerHTML = state.slides.map((slide, index) => `<div class="slide-row ${index === state.index ? 'active' : ''}" draggable="true" data-index="${index}"><img src="${slide.src}"><span>Imagem ${index + 1}</span><button data-remove="${index}" title="Excluir">×</button></div>`).join('');
+  bindReorder('.slide-row');
+  $$('.slide-row').forEach(row => row.onclick = event => { if (event.target.closest('[data-remove]')) return; state.index = +row.dataset.index; show(false); });
+  $$('[data-remove]').forEach(button => button.onclick = () => { state.slides.splice(+button.dataset.remove, 1); state.index = Math.max(0, Math.min(state.index, state.slides.length - 1)); show(false); });
+}
+function renderTimeline() {
+  const track = $('#timelineTrack');
+  if (!state.slides.length) { track.innerHTML = '<p>As imagens aparecerão aqui na ordem em que você adicioná-las.</p>'; return; }
+  const colors = ['#ff8e66', '#72c6d5', '#b991f1', '#f2ba5e', '#6acb9c'];
+  track.innerHTML = state.slides.map((slide, index) => `<article class="timeline-card ${index === state.index ? 'active' : ''}" draggable="true" data-index="${index}" style="--card:${colors[index % colors.length]}"><img src="${slide.src}"><em>${slide.duration}s</em><small>${index + 1}. ${labelFor(slide.enter)}</small></article>`).join('');
+  bindReorder('.timeline-card');
+  $$('.timeline-card').forEach(card => card.onclick = () => { state.index = +card.dataset.index; show(false); });
+}
+function bindReorder(selector) {
+  $$(selector).forEach(element => {
+    element.ondragstart = () => { state.reorderFrom = +element.dataset.index; element.classList.add('dragging'); };
+    element.ondragend = () => element.classList.remove('dragging');
+    element.ondragover = event => event.preventDefault();
+    element.ondrop = event => {
+      event.preventDefault(); const target = +element.dataset.index, source = state.reorderFrom;
+      if (source === undefined || source === target) return;
+      const active = selected(), [moved] = state.slides.splice(source, 1); state.slides.splice(target, 0, moved);
+      state.index = state.slides.indexOf(active); state.reorderFrom = undefined; show(false); toast('Ordem das imagens atualizada.');
+    };
+  });
+}
+function refreshControls() {
+  const slide = selected(); if (!slide) return;
+  $('#duration').value = slide.duration; $('#durationOut').textContent = `${slide.duration} s`;
+  $('#enter').value = slide.enter; $('#during').value = slide.during;
+}
+function show(schedule = true) {
+  clearTimeout(state.timer);
+  if (!state.slides.length) { stage.classList.remove('show'); $('#counter').textContent = 'Sem imagens'; renderList(); renderTimeline(); return; }
+  state.index = (state.index + state.slides.length) % state.slides.length;
+  const slide = selected(); image.className = ''; void image.offsetWidth;
+  image.src = slide.src; image.style.objectPosition = `${slide.x}% ${slide.y}%`; stage.classList.add('show');
+  if (slide.enter !== 'none') image.classList.add(`anim-${slide.enter}`); if (slide.during === 'kenburns') image.classList.add('motion');
+  $('#counter').textContent = `${state.index + 1} de ${state.slides.length} imagens`;
+  renderList(); renderTimeline(); refreshControls();
+  if (state.playing && schedule) state.timer = setTimeout(() => { state.index++; show(); }, slide.duration * 1000);
+}
+function moveLogo(x, y) { state.logoX = Math.max(3, Math.min(97, x)); state.logoY = Math.max(3, Math.min(97, y)); overlay.style.left = `${state.logoX}%`; overlay.style.top = `${state.logoY}%`; }
+function updateBrand() {
+  const text = $('#brandText').value.trim(); $('#logoOverlay').src = state.logo; $('#logoOverlay').classList.toggle('hidden', !state.logo);
+  $('#textOverlay').textContent = state.logo ? '' : text; overlay.classList.toggle('hidden', !state.logo && !text);
+  overlay.style.width = `${$('#logoSize').value}%`; $('#logoSizeOut').textContent = `${$('#logoSize').value}%`; moveLogo(state.logoX, state.logoY);
+  if ($('#saveLogo').checked) localStorage.setItem('loop-brand', JSON.stringify({ logo: state.logo, text, size: $('#logoSize').value, x: state.logoX, y: state.logoY }));
+}
+function applyValue(key, value, scope) { if (!selected()) return; (scope === 'all' ? state.slides : [selected()]).forEach(slide => slide[key] = value); show(false); }
+function toggle() {
+  if (!state.slides.length) return toast('Adicione imagens antes de iniciar a prévia.');
+  state.playing = !state.playing; const label = state.playing ? '❚❚ Pausar' : '▶ Reproduzir em loop'; $('#play').textContent = label; $('#previewBtn').textContent = label;
+  if (state.playing) show(); else clearTimeout(state.timer);
+}
+
+$('#images').onchange = event => {
+  [...event.target.files].filter(file => file.type.startsWith('image/')).forEach(file => {
+    const reader = new FileReader(); reader.onload = () => { state.slides.push({ src: reader.result, ...defaults }); if (state.slides.length === 1) show(false); else { renderList(); renderTimeline(); } }; reader.readAsDataURL(file);
+  }); event.target.value = '';
+};
+$('#orientation').onclick = event => { const button = event.target.closest('button[data-ratio]'); if (!button) return; $$('#orientation button').forEach(item => item.classList.toggle('active', item === button)); stage.style.setProperty('--ratio', button.dataset.ratio); };
+$('#frame').onchange = event => { const wrap = $('#frameWrap'); wrap.className = 'frame-wrap'; if (event.target.value !== 'none') wrap.classList.add(event.target.value); };
+$('#logo').onchange = event => { const file = event.target.files[0]; if (!file) return; const reader = new FileReader(); reader.onload = () => { state.logo = reader.result; const keep = confirm('Deseja guardar esta logo neste aparelho para usar nas próximas apresentações?'); $('#saveLogo').checked = keep; updateBrand(); toast(keep ? 'Logo guardada neste aparelho.' : 'Logo adicionada a esta apresentação.'); }; reader.readAsDataURL(file); };
+$('#brandText').oninput = updateBrand; $('#logoSize').oninput = updateBrand; $('#saveLogo').onchange = updateBrand;
+$('#duration').oninput = event => { const duration = +event.target.value; $('#durationOut').textContent = `${duration} s`; applyValue('duration', duration, $('#durationScope').value); };
+$('#enter').onchange = event => applyValue('enter', event.target.value, $('#transitionScope').value);
+$('#during').onchange = event => applyValue('during', event.target.value, $('#transitionScope').value);
+$('#play').onclick = toggle; $('#previewBtn').onclick = toggle; $('#next').onclick = () => { state.index++; show(false); }; $('#prev').onclick = () => { state.index--; show(false); };
+
+let logoDragging = false, imageDragging = false;
+overlay.addEventListener('pointerdown', event => { logoDragging = true; overlay.setPointerCapture(event.pointerId); });
+overlay.addEventListener('pointermove', event => { if (!logoDragging) return; const box = stage.getBoundingClientRect(); moveLogo((event.clientX - box.left) / box.width * 100, (event.clientY - box.top) / box.height * 100); if ($('#saveLogo').checked) updateBrand(); });
+overlay.addEventListener('pointerup', () => logoDragging = false); overlay.addEventListener('pointercancel', () => logoDragging = false);
+image.addEventListener('pointerdown', event => { if (!selected()) return; imageDragging = true; image.setPointerCapture(event.pointerId); toast('Arraste para posicionar a imagem sem cortar.'); });
+image.addEventListener('pointermove', event => { if (!imageDragging || !selected()) return; const box = stage.getBoundingClientRect(); selected().x = Math.max(0, Math.min(100, (event.clientX - box.left) / box.width * 100)); selected().y = Math.max(0, Math.min(100, (event.clientY - box.top) / box.height * 100)); image.style.objectPosition = `${selected().x}% ${selected().y}%`; });
+image.addEventListener('pointerup', () => imageDragging = false); image.addEventListener('pointercancel', () => imageDragging = false);
+
+async function drawSlide(canvas, context, slide, logo) {
+  const source = await loadImage(slide.src), width = canvas.width, height = canvas.height;
+  context.fillStyle = '#151515'; context.fillRect(0, 0, width, height);
+  const scale = Math.min(width / source.width, height / source.height), drawWidth = source.width * scale, drawHeight = source.height * scale;
+  context.drawImage(source, (width - drawWidth) * (slide.x / 100), (height - drawHeight) * (slide.y / 100), drawWidth, drawHeight);
+  if (logo) { const size = width * (+$('#logoSize').value / 100); context.drawImage(logo, width * state.logoX / 100 - size / 2, height * state.logoY / 100 - size / 2, size, size * logo.height / logo.width); }
+  else if ($('#brandText').value.trim()) { context.font = `bold ${Math.max(18, width * .04)}px sans-serif`; context.fillStyle = 'white'; context.textAlign = 'center'; context.textBaseline = 'middle'; context.shadowColor = '#000'; context.shadowBlur = 5; context.fillText($('#brandText').value.trim(), width * state.logoX / 100, height * state.logoY / 100); context.shadowBlur = 0; }
+}
+function exportSize() { const portrait = getComputedStyle(stage).getPropertyValue('--ratio').trim() === '9 / 16'; return portrait ? { width: 540, height: 960 } : { width: 960, height: 540 }; }
+function download(blob, name) { const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = name; link.click(); setTimeout(() => URL.revokeObjectURL(link.href), 8000); }
+function setBusy(button, text) { button.disabled = true; button.dataset.label = button.textContent; button.textContent = text; }
+function clearBusy(button) { button.disabled = false; button.textContent = button.dataset.label || button.textContent; }
+
+async function exportGifHD() {
+  if (!state.slides.length) return toast('Adicione imagens antes de exportar.');
+  const button = $('#exportGifBtn'); setBusy(button, 'Preparando GIF HD…');
+  try {
+    const { GIFEncoder, quantize, applyPalette } = await import('https://cdn.jsdelivr.net/npm/gifenc@1.0.3/+esm');
+    const { width, height } = exportSize(), canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height;
+    const context = canvas.getContext('2d', { willReadFrequently: true }), encoder = GIFEncoder(), logo = state.logo ? await loadImage(state.logo) : null;
+    for (let index = 0; index < state.slides.length; index++) {
+      const slide = state.slides[index]; await drawSlide(canvas, context, slide, logo);
+      const rgba = context.getImageData(0, 0, width, height).data, palette = quantize(rgba, 256, { format: 'rgb565' }), indexed = applyPalette(rgba, palette, 'rgb565');
+      encoder.writeFrame(indexed, width, height, { palette, delay: slide.duration * 1000, repeat: index === 0 ? 0 : undefined });
+      button.textContent = `GIF HD ${Math.round((index + 1) / state.slides.length * 100)}%`; await waitFrame();
+    }
+    encoder.finish(); download(new Blob([encoder.bytes()], { type: 'image/gif' }), 'apresentacao-loop-hd.gif'); toast('GIF HD pronto. Envie como mídia no WhatsApp, não como documento.', 5200);
+  } catch (error) { console.error(error); toast('Não foi possível criar o GIF HD. Atualize a página e tente novamente.'); }
+  finally { clearBusy(button); }
+}
+
+async function exportMp4() {
+  if (!state.slides.length) return toast('Adicione imagens antes de exportar.');
+  const button = $('#exportMp4Btn'); setBusy(button, 'Preparando vídeo…');
+  try {
+    button.textContent = 'Baixando conversor…';
+    const [{ FFmpeg }, { toBlobURL, fetchFile }] = await Promise.all([
+      import('https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/esm/index.js'),
+      import('https://cdn.jsdelivr.net/npm/@ffmpeg/util@0.12.1/dist/esm/index.js')
+    ]);
+    const ffmpeg = new FFmpeg(), base = 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/esm';
+    ffmpeg.on('progress', ({ progress }) => { if (progress > 0) button.textContent = `Criando MP4 ${Math.min(99, Math.round(progress * 100))}%`; });
+    await ffmpeg.load({ coreURL: await toBlobURL(`${base}/ffmpeg-core.js`, 'text/javascript'), wasmURL: await toBlobURL(`${base}/ffmpeg-core.wasm`, 'application/wasm'), workerURL: await toBlobURL(`${base}/ffmpeg-core.worker.js`, 'text/javascript') });
+    const { width, height } = exportSize(), canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height;
+    const context = canvas.getContext('2d'), logo = state.logo ? await loadImage(state.logo) : null, entries = [];
+    for (let index = 0; index < state.slides.length; index++) {
+      button.textContent = `Preparando imagem ${index + 1} de ${state.slides.length}…`; await drawSlide(canvas, context, state.slides[index], logo);
+      const file = `slide-${String(index).padStart(3, '0')}.png`; await ffmpeg.writeFile(file, await fetchFile(await new Promise(resolve => canvas.toBlob(resolve, 'image/png'))));
+      entries.push(`file '${file}'`, `duration ${state.slides[index].duration}`); await waitFrame();
+    }
+    entries.push(`file 'slide-${String(state.slides.length - 1).padStart(3, '0')}.png'`);
+    await ffmpeg.writeFile('lista.txt', entries.join('\n'));
+    button.textContent = 'Criando MP4…'; await ffmpeg.exec(['-f', 'concat', '-safe', '0', '-i', 'lista.txt', '-vf', 'format=yuv420p', '-c:v', 'libx264', '-movflags', '+faststart', 'apresentacao-loop.mp4']);
+    const data = await ffmpeg.readFile('apresentacao-loop.mp4'); download(new Blob([data], { type: 'video/mp4' }), 'apresentacao-loop.mp4'); ffmpeg.terminate();
+    toast('MP4 pronto. Envie pelo WhatsApp como vídeo para manter a qualidade.', 5200);
+  } catch (error) { console.error(error); toast('Não foi possível criar o MP4 neste navegador. Atualize a página e tente de novo.', 5200); }
+  finally { clearBusy(button); }
+}
+$('#exportGifBtn').onclick = exportGifHD; $('#exportMp4Btn').onclick = exportMp4;
+
+try { const saved = JSON.parse(localStorage.getItem('loop-brand')); if (saved) { state.logo = saved.logo || ''; state.logoX = saved.x || 50; state.logoY = saved.y || 50; $('#brandText').value = saved.text || ''; $('#logoSize').value = saved.size || 16; $('#saveLogo').checked = true; updateBrand(); } } catch { localStorage.removeItem('loop-brand'); }
+const styles = document.createElement('style');
+styles.textContent = `body{padding-top:82px}header{position:fixed!important;top:0;left:0;right:0;z-index:50;height:82px;background:linear-gradient(112deg,#151527 0%,#26264d 52%,#34265d 100%);border-bottom:3px solid #ff7b52;box-shadow:0 8px 25px #211b4730;padding:0 44px;overflow:hidden}header:after{content:'';position:absolute;width:420px;height:180px;border-radius:50%;right:18%;top:-100px;background:#fe795044;filter:blur(12px)}.brand,.head-actions{z-index:1}.brand{color:#fff;font-size:20px;letter-spacing:.02em}.brand>b{width:43px;height:43px;background:linear-gradient(135deg,#ff9c5f,#f4514b);box-shadow:0 7px 14px #0004;font-size:18px}.brand small{color:#c7c6e2;font-size:11px}.head-actions button{background:#ffffff14;color:#fff;border-color:#ffffff55;backdrop-filter:blur(5px);font-weight:600;padding:11px 16px}.head-actions .accent{background:linear-gradient(135deg,#ff9a61,#fa5549);border-color:transparent;box-shadow:0 8px 18px #0004}.editor{top:82px!important;max-height:calc(100vh - 82px)!important;background:linear-gradient(180deg,#26254b 0%,#30245a 100%);border-right:0;box-shadow:10px 0 27px #29224d20;padding:20px 21px}.editor section{background:#ffffff12;border:1px solid #ffffff1e;border-radius:13px;padding:15px;margin-bottom:14px;box-shadow:inset 0 1px #ffffff12}.editor section:nth-child(2){border-left:4px solid #65d7e5}.editor section:nth-child(3){border-left:4px solid #f6bb61}.editor section:nth-child(4){border-left:4px solid #d88afd}.editor h2{color:#fff;letter-spacing:.12em;font-size:11px}.editor label,.editor .range-label{color:#e8e6ff}.editor .tip{color:#bbb8df}.editor .upload{background:#ff79521a;border-color:#ff9d83;color:#ffb69f}.editor select,.editor #brandText{border:1px solid #ffffff45;background:#ffffffeb;color:#302c40}.editor .segmented button{background:#17162f;border-color:#ffffff25;color:#dedcf5}.editor .segmented .active{background:linear-gradient(135deg,#ff865b,#fa5b61);border-color:transparent}.editor .slide-row{background:#ffffffed;border-color:transparent;box-shadow:0 3px 8px #0002;transition:.2s}.editor .slide-row.active{background:#fff2ec;border-color:#ff805f;box-shadow:0 6px 13px #0003}.editor .slide-row:hover{transform:translateX(3px);background:#fff}.editor input[type=range]{accent-color:#ff8a60}.check{color:#eeecff!important}#currentImage{cursor:grab;touch-action:none}#currentImage:active{cursor:grabbing}#toast{top:96px;bottom:auto;z-index:80;min-width:285px;max-width:min(550px,88vw);text-align:center;padding:13px 20px 13px 43px;border:1px solid #ffffff45;border-radius:14px;background:linear-gradient(110deg,#242449ee,#4a3479ee);box-shadow:0 16px 36px #17132b55;color:#fff;backdrop-filter:blur(10px);font-weight:600}#toast:before{content:'✦';position:absolute;left:15px;top:11px;color:#ffb56c;font-size:17px}.frame-wrap{transition:transform .28s ease,filter .28s ease}.frame-wrap:hover{transform:perspective(1100px) rotateX(1.2deg) rotateY(-1.2deg) translateY(-4px);filter:drop-shadow(0 28px 32px #82796c55)}.timeline-card{border-bottom-color:var(--card);transition:transform .2s,box-shadow .2s}.timeline-card:hover{transform:translateY(-5px) rotate(-1deg);box-shadow:0 10px 16px #756d6330}.dragging{opacity:.4}@media(max-width:800px){body{padding-top:72px}header{height:72px;padding:0 17px}.brand{font-size:17px}.brand>b{width:36px;height:36px}.editor{top:72px!important;max-height:none!important}.head-actions button{padding:9px 10px;font-size:11px}.head-actions #previewBtn{display:none}#toast{top:83px;font-size:11px;padding:11px 15px 11px 37px}}`;
+document.head.append(styles);
