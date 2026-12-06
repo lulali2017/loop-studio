@@ -71,6 +71,19 @@ function toggle() {
   state.playing = !state.playing; const label = state.playing ? '❚❚ Pausar' : '▶ Reproduzir em loop'; $('#play').textContent = label; $('#previewBtn').textContent = label;
   if (state.playing) show(); else clearTimeout(state.timer);
 }
+function openPresentation() {
+  if (!state.slides.length) return toast('Adicione imagens antes de apresentar.');
+  let index = state.index;
+  const screen = document.createElement('section'); screen.className = 'presentation-screen';
+  screen.innerHTML = `<div class="presentation-bar"><strong>Loop Studio</strong><span class="presentation-count"></span><button class="presentation-exit">× Sair</button></div><div class="presentation-slide"><img alt="Apresentação"><div class="presentation-brand"></div></div><div class="presentation-help">← → para avançar ou voltar</div><button class="presentation-prev" aria-label="Anterior">‹</button><button class="presentation-next" aria-label="Próximo">›</button>`;
+  const picture = screen.querySelector('.presentation-slide img'), counter = screen.querySelector('.presentation-count'), brand = screen.querySelector('.presentation-brand');
+  const render = () => { const slide = state.slides[index]; picture.src = slide.src; picture.style.objectPosition = `${slide.x}% ${slide.y}%`; counter.textContent = `${index + 1} de ${state.slides.length}`; brand.innerHTML = ''; if (state.logo) { const logo = new Image(); logo.src = state.logo; brand.append(logo); } else brand.textContent = $('#brandText').value.trim(); brand.style.left = `${state.logoX}%`; brand.style.top = `${state.logoY}%`; brand.style.width = `${$('#logoSize').value}%`; };
+  const move = direction => { index = (index + direction + state.slides.length) % state.slides.length; render(); };
+  const close = () => { window.removeEventListener('keydown', keys); screen.remove(); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); };
+  const keys = event => { if (event.key === 'ArrowRight' || event.key === 'PageDown' || event.key === ' ') { event.preventDefault(); move(1); } if (event.key === 'ArrowLeft' || event.key === 'PageUp') { event.preventDefault(); move(-1); } if (event.key === 'Escape') close(); };
+  screen.querySelector('.presentation-next').onclick = () => move(1); screen.querySelector('.presentation-prev').onclick = () => move(-1); screen.querySelector('.presentation-exit').onclick = close;
+  document.body.append(screen); render(); window.addEventListener('keydown', keys); screen.requestFullscreen?.().catch(() => {});
+}
 
 $('#images').onchange = event => {
   [...event.target.files].filter(file => file.type.startsWith('image/')).forEach(file => {
@@ -85,6 +98,7 @@ $('#duration').oninput = event => { const duration = +event.target.value; $('#du
 $('#enter').onchange = event => applyValue('enter', event.target.value, $('#transitionScope').value);
 $('#during').onchange = event => applyValue('during', event.target.value, $('#transitionScope').value);
 $('#play').onclick = toggle; $('#previewBtn').onclick = toggle; $('#next').onclick = () => { state.index++; show(false); }; $('#prev').onclick = () => { state.index--; show(false); };
+$('#presentBtn').onclick = openPresentation;
 
 let logoDragging = false, imageDragging = false;
 overlay.addEventListener('pointerdown', event => { logoDragging = true; overlay.setPointerCapture(event.pointerId); });
@@ -111,24 +125,35 @@ function qualitySettings(level) {
   const portrait = getComputedStyle(stage).getPropertyValue('--ratio').trim() === '9 / 16', size = portrait ? settings.portrait : settings.landscape;
   return { width: size[0], height: size[1], bitrate: settings.bitrate };
 }
-function askQuality(kind) {
+function askExportOptions(kind, extension) {
   return new Promise(resolve => {
     const dialog = document.createElement('div'); dialog.className = 'quality-dialog';
-    dialog.innerHTML = `<div class="quality-card"><button class="quality-close" aria-label="Fechar">×</button><span>ANTES DE SALVAR</span><h2>Escolha a qualidade do ${kind}</h2><p>Maior qualidade deixa o arquivo maior e a criação mais demorada.</p><div class="quality-options"><button data-quality="leve"><b>Leve</b><small>480p · arquivo menor</small></button><button data-quality="hd" class="chosen"><b>HD</b><small>720p · recomendado</small></button><button data-quality="maxima"><b>Máxima</b><small>1080p · mais nitidez</small></button></div></div>`;
+    dialog.innerHTML = `<div class="quality-card"><button class="quality-close" aria-label="Fechar">×</button><span>ANTES DE SALVAR</span><h2>Salvar ${kind}</h2><label class="file-name-label">Nome do arquivo<input id="exportFileName" value="apresentacao-loop" maxlength="60"></label><p>Escolha a qualidade. Maior qualidade deixa o arquivo maior e a criação mais demorada.</p><div class="quality-options"><button data-quality="leve"><b>Leve</b><small>480p · arquivo menor</small></button><button data-quality="hd" class="chosen"><b>HD</b><small>720p · recomendado</small></button><button data-quality="maxima"><b>Máxima</b><small>1080p · mais nitidez</small></button></div></div>`;
     const close = value => { dialog.remove(); resolve(value); };
     dialog.querySelector('.quality-close').onclick = () => close(null);
-    dialog.querySelectorAll('[data-quality]').forEach(button => button.onclick = () => close(button.dataset.quality));
+    dialog.querySelectorAll('[data-quality]').forEach(button => button.onclick = async () => {
+      const baseName = (dialog.querySelector('#exportFileName').value.trim() || 'apresentacao-loop').replace(/[\\/:*?"<>|]/g, '-');
+      let handle = null;
+      if (window.showSaveFilePicker) {
+        try { handle = await window.showSaveFilePicker({ suggestedName: `${baseName}.${extension}`, types: [{ description: `${kind} ${extension.toUpperCase()}`, accept: { [extension === 'mp4' ? 'video/mp4' : 'image/gif']: [`.${extension}`] } }] }); }
+        catch (error) { if (error.name === 'AbortError') return; }
+      }
+      close({ quality: button.dataset.quality, fileName: `${baseName}.${extension}`, handle });
+    });
     dialog.onclick = event => { if (event.target === dialog) close(null); }; document.body.append(dialog);
   });
 }
-function download(blob, name) { const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = name; link.click(); setTimeout(() => URL.revokeObjectURL(link.href), 8000); }
+async function download(blob, name, handle) {
+  if (handle) { const writable = await handle.createWritable(); await writable.write(blob); await writable.close(); return; }
+  const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = name; link.click(); setTimeout(() => URL.revokeObjectURL(link.href), 8000);
+}
 function setBusy(button, text) { button.disabled = true; button.dataset.label = button.textContent; button.textContent = text; }
 function clearBusy(button) { button.disabled = false; button.textContent = button.dataset.label || button.textContent; }
 function pause(milliseconds) { return new Promise(resolve => setTimeout(resolve, milliseconds)); }
 
 async function exportGifHD() {
   if (!state.slides.length) return toast('Adicione imagens antes de exportar.');
-  const quality = await askQuality('GIF'); if (!quality) return;
+  const options = await askExportOptions('GIF', 'gif'); if (!options) return; const quality = options.quality;
   const button = $('#exportGifBtn'); setBusy(button, 'Preparando GIF HD…');
   try {
     const { GIFEncoder, quantize, applyPalette } = await import('https://cdn.jsdelivr.net/npm/gifenc@1.0.3/+esm');
@@ -140,12 +165,12 @@ async function exportGifHD() {
       encoder.writeFrame(indexed, width, height, { palette, delay: slide.duration * 1000, repeat: index === 0 ? 0 : undefined });
       button.textContent = `GIF HD ${Math.round((index + 1) / state.slides.length * 100)}%`; await waitFrame();
     }
-    encoder.finish(); download(new Blob([encoder.bytes()], { type: 'image/gif' }), 'apresentacao-loop-hd.gif'); toast('GIF HD pronto. Envie como mídia no WhatsApp, não como documento.', 5200);
+    encoder.finish(); await download(new Blob([encoder.bytes()], { type: 'image/gif' }), options.fileName, options.handle); toast('GIF pronto. Envie como mídia no WhatsApp, não como documento.', 5200);
   } catch (error) { console.error(error); toast('Não foi possível criar o GIF HD. Atualize a página e tente novamente.'); }
   finally { clearBusy(button); }
 }
 
-async function exportMp4Direct(button, quality) {
+async function exportMp4Direct(button, quality, fileName, handle) {
   if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) return false;
   const types = ['video/mp4;codecs=avc1.42E01E', 'video/mp4'];
   const type = types.find(candidate => MediaRecorder.isTypeSupported(candidate));
@@ -163,17 +188,17 @@ async function exportMp4Direct(button, quality) {
   }
   recorder.stop(); await finished; stream.getTracks().forEach(track => track.stop());
   if (!chunks.length) throw new Error('O navegador não entregou o arquivo de vídeo.');
-  download(new Blob(chunks, { type: 'video/mp4' }), 'apresentacao-loop.mp4');
+  await download(new Blob(chunks, { type: 'video/mp4' }), fileName, handle);
   toast('MP4 pronto. Envie pelo WhatsApp como vídeo para manter a qualidade.', 5200);
   return true;
 }
 
 async function exportMp4() {
   if (!state.slides.length) return toast('Adicione imagens antes de exportar.');
-  const quality = await askQuality('MP4'); if (!quality) return;
+  const options = await askExportOptions('MP4', 'mp4'); if (!options) return; const quality = options.quality;
   const button = $('#exportMp4Btn'); setBusy(button, 'Preparando vídeo…');
   try {
-    if (await exportMp4Direct(button, quality)) return;
+    if (await exportMp4Direct(button, quality, options.fileName, options.handle)) return;
     button.textContent = 'Baixando conversor…';
     const [{ FFmpeg }, { toBlobURL, fetchFile }] = await Promise.all([
       import('https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/esm/index.js'),
@@ -192,7 +217,7 @@ async function exportMp4() {
     entries.push(`file 'slide-${String(state.slides.length - 1).padStart(3, '0')}.png'`);
     await ffmpeg.writeFile('lista.txt', entries.join('\n'));
     button.textContent = 'Criando MP4…'; await ffmpeg.exec(['-f', 'concat', '-safe', '0', '-i', 'lista.txt', '-vf', 'format=yuv420p', '-c:v', 'libx264', '-movflags', '+faststart', 'apresentacao-loop.mp4']);
-    const data = await ffmpeg.readFile('apresentacao-loop.mp4'); download(new Blob([data], { type: 'video/mp4' }), 'apresentacao-loop.mp4'); ffmpeg.terminate();
+    const data = await ffmpeg.readFile('apresentacao-loop.mp4'); await download(new Blob([data], { type: 'video/mp4' }), options.fileName, options.handle); ffmpeg.terminate();
     toast('MP4 pronto. Envie pelo WhatsApp como vídeo para manter a qualidade.', 5200);
   } catch (error) { console.error(error); toast(`Não foi possível criar o MP4: ${error.message || 'o navegador bloqueou a gravação.'}`, 6500); }
   finally { clearBusy(button); }
@@ -204,3 +229,4 @@ const styles = document.createElement('style');
 styles.textContent = `body{padding-top:82px}header{position:fixed!important;top:0;left:0;right:0;z-index:50;height:82px;background:linear-gradient(112deg,#151527 0%,#26264d 52%,#34265d 100%);border-bottom:3px solid #ff7b52;box-shadow:0 8px 25px #211b4730;padding:0 44px;overflow:hidden}header:after{content:'';position:absolute;width:420px;height:180px;border-radius:50%;right:18%;top:-100px;background:#fe795044;filter:blur(12px)}.brand,.head-actions{z-index:1}.brand{color:#fff;font-size:20px;letter-spacing:.02em}.brand>b{width:43px;height:43px;background:linear-gradient(135deg,#ff9c5f,#f4514b);box-shadow:0 7px 14px #0004;font-size:18px}.brand small{color:#c7c6e2;font-size:11px}.head-actions button{background:#ffffff14;color:#fff;border-color:#ffffff55;backdrop-filter:blur(5px);font-weight:600;padding:11px 16px}.head-actions .accent{background:linear-gradient(135deg,#ff9a61,#fa5549);border-color:transparent;box-shadow:0 8px 18px #0004}.editor{top:82px!important;max-height:calc(100vh - 82px)!important;background:linear-gradient(180deg,#26254b 0%,#30245a 100%);border-right:0;box-shadow:10px 0 27px #29224d20;padding:20px 21px}.editor section{background:#ffffff12;border:1px solid #ffffff1e;border-radius:13px;padding:15px;margin-bottom:14px;box-shadow:inset 0 1px #ffffff12}.editor section:nth-child(2){border-left:4px solid #65d7e5}.editor section:nth-child(3){border-left:4px solid #f6bb61}.editor section:nth-child(4){border-left:4px solid #d88afd}.editor h2{color:#fff;letter-spacing:.12em;font-size:11px}.editor label,.editor .range-label{color:#e8e6ff}.editor .tip{color:#bbb8df}.editor .upload{background:#ff79521a;border-color:#ff9d83;color:#ffb69f}.editor select,.editor #brandText{border:1px solid #ffffff45;background:#ffffffeb;color:#302c40}.editor .segmented button{background:#17162f;border-color:#ffffff25;color:#dedcf5}.editor .segmented .active{background:linear-gradient(135deg,#ff865b,#fa5b61);border-color:transparent}.editor .slide-row{background:#ffffffed;border-color:transparent;box-shadow:0 3px 8px #0002;transition:.2s}.editor .slide-row.active{background:#fff2ec;border-color:#ff805f;box-shadow:0 6px 13px #0003}.editor .slide-row:hover{transform:translateX(3px);background:#fff}.editor input[type=range]{accent-color:#ff8a60}.check{color:#eeecff!important}#currentImage{cursor:grab;touch-action:none}#currentImage:active{cursor:grabbing}#toast{top:96px;bottom:auto;z-index:80;min-width:285px;max-width:min(550px,88vw);text-align:center;padding:13px 20px 13px 43px;border:1px solid #ffffff45;border-radius:14px;background:linear-gradient(110deg,#242449ee,#4a3479ee);box-shadow:0 16px 36px #17132b55;color:#fff;backdrop-filter:blur(10px);font-weight:600}#toast:before{content:'✦';position:absolute;left:15px;top:11px;color:#ffb56c;font-size:17px}.frame-wrap{transition:transform .28s ease,filter .28s ease}.frame-wrap:hover{transform:perspective(1100px) rotateX(1.2deg) rotateY(-1.2deg) translateY(-4px);filter:drop-shadow(0 28px 32px #82796c55)}.timeline-card{border-bottom-color:var(--card);transition:transform .2s,box-shadow .2s}.timeline-card:hover{transform:translateY(-5px) rotate(-1deg);box-shadow:0 10px 16px #756d6330}.dragging{opacity:.4}@media(max-width:800px){body{padding-top:72px}header{height:72px;padding:0 17px}.brand{font-size:17px}.brand>b{width:36px;height:36px}.editor{top:72px!important;max-height:none!important}.head-actions button{padding:9px 10px;font-size:11px}.head-actions #previewBtn{display:none}#toast{top:83px;font-size:11px;padding:11px 15px 11px 37px}}`;
 document.head.append(styles);
 styles.textContent += `.quality-dialog{position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:20px;background:#11102b9c;backdrop-filter:blur(7px);animation:fade .2s ease}.quality-card{width:min(560px,100%);position:relative;background:linear-gradient(145deg,#282650,#453173);border:1px solid #ffffff44;border-radius:22px;padding:28px;color:#fff;box-shadow:0 30px 70px #09071999;text-align:center}.quality-card>span{color:#ffbd77;font-size:10px;font-weight:700;letter-spacing:.16em}.quality-card h2{color:#fff;text-transform:none;font-size:23px;letter-spacing:0;margin:8px 0}.quality-card p{margin:0 0 20px;color:#ded9f1;font-size:13px}.quality-close{position:absolute;right:14px;top:11px;border:0;background:#ffffff19;color:#fff;border-radius:50%;font-size:22px;padding:0;width:31px;height:31px}.quality-options{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.quality-options button{min-height:104px;background:#ffffff12;border:1px solid #ffffff32;color:#fff;border-radius:13px;padding:12px 8px;transition:.18s}.quality-options button:hover,.quality-options .chosen{background:linear-gradient(145deg,#ff9660,#fa5a52);border-color:transparent;transform:translateY(-3px);box-shadow:0 9px 18px #160f3255}.quality-options b,.quality-options small{display:block}.quality-options b{font-size:15px;margin-bottom:7px}.quality-options small{font-size:10px;color:#eee9ff}@media(max-width:500px){.quality-card{padding:24px 15px}.quality-options{gap:6px}.quality-options button{min-height:90px}.quality-card h2{font-size:19px}}`;
+styles.textContent += `.file-name-label{display:block;text-align:left;color:#ded9f1;font-size:12px;margin:0 0 14px}.file-name-label input{display:block;width:100%;margin-top:6px;border:1px solid #ffffff45;border-radius:9px;background:#ffffffec;color:#2b2543;padding:10px 11px}.presentation-screen{position:fixed;inset:0;z-index:120;background:#080814;display:grid;place-items:center;overflow:hidden}.presentation-slide{width:100%;height:100%;display:grid;place-items:center;padding:66px 42px 50px}.presentation-slide>img{width:100%;height:100%;object-fit:contain;background:#111}.presentation-brand{position:absolute;transform:translate(-50%,-50%);z-index:2;color:#fff;font:bold clamp(12px,2vw,28px) sans-serif;text-shadow:0 2px 6px #000;display:grid;place-items:center;max-width:46%;text-align:center}.presentation-brand img{width:100%;max-height:100%;object-fit:contain}.presentation-bar{position:absolute;z-index:3;top:0;left:0;right:0;height:52px;display:flex;align-items:center;gap:18px;padding:0 19px;background:#17162be8;color:#fff;border-bottom:2px solid #ff7b52}.presentation-bar span{margin-left:auto;color:#c9c5e9;font-size:13px}.presentation-bar button{background:#ffffff16;color:#fff;border-color:#ffffff44;padding:7px 11px}.presentation-help{position:absolute;z-index:3;bottom:13px;color:#d6d4e9;font-size:12px;background:#17162baa;padding:7px 11px;border-radius:9px}.presentation-prev,.presentation-next{position:absolute;z-index:3;top:50%;transform:translateY(-50%);background:#ffffff1d!important;color:#fff!important;border-color:#ffffff44!important;font-size:38px!important;line-height:1;padding:7px 14px!important}.presentation-prev{left:14px}.presentation-next{right:14px}@media(max-width:600px){.presentation-slide{padding:55px 6px 42px}.presentation-prev,.presentation-next{font-size:25px!important;padding:5px 10px!important}.presentation-bar{height:45px}.presentation-help{font-size:10px}}`;
