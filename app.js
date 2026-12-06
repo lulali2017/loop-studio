@@ -84,6 +84,14 @@ function openPresentation() {
   screen.querySelector('.presentation-next').onclick = () => move(1); screen.querySelector('.presentation-prev').onclick = () => move(-1); screen.querySelector('.presentation-exit').onclick = close;
   document.body.append(screen); render(); window.addEventListener('keydown', keys); screen.requestFullscreen?.().catch(() => {});
 }
+async function exportInteractivePresentation() {
+  if (!state.slides.length) return toast('Adicione imagens antes de criar a apresentação interativa.');
+  const options = await askFileName('Apresentação interativa', 'html'); if (!options) return;
+  const data = JSON.stringify({ slides: state.slides.map(slide => ({ src: slide.src, x: slide.x, y: slide.y })), logo: state.logo, text: $('#brandText').value.trim(), logoX: state.logoX, logoY: state.logoY, logoSize: $('#logoSize').value }).replace(/</g, '\\u003c');
+  const file = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Apresentação</title><style>*{box-sizing:border-box}body{margin:0;background:#090914;color:#fff;font-family:Arial,sans-serif;overflow:hidden}#slide{width:100vw;height:100vh;object-fit:contain;background:#111;display:block}#brand{position:fixed;transform:translate(-50%,-50%);z-index:2;max-width:46%;color:#fff;font-weight:bold;text-shadow:0 2px 6px #000;text-align:center}#brand img{width:100%;max-height:100%;object-fit:contain}.top{position:fixed;z-index:3;top:0;left:0;right:0;display:flex;justify-content:space-between;padding:14px 18px;background:linear-gradient(#12112de8,transparent);font-size:13px}.arrow{position:fixed;z-index:3;top:50%;transform:translateY(-50%);border:1px solid #ffffff55;border-radius:12px;background:#171631a8;color:#fff;font-size:42px;line-height:1;padding:7px 15px;cursor:pointer}.prev{left:16px}.next{right:16px}.help{position:fixed;z-index:3;bottom:14px;left:50%;transform:translateX(-50%);font-size:12px;color:#d8d4ec;background:#16152ca8;padding:7px 11px;border-radius:8px}@media(max-width:600px){.arrow{font-size:28px;padding:5px 10px}.prev{left:7px}.next{right:7px}}</style></head><body><div class="top"><strong>Apresentação</strong><span id="counter"></span></div><img id="slide" alt="Imagem da apresentação"><div id="brand"></div><button class="arrow prev" aria-label="Anterior">‹</button><button class="arrow next" aria-label="Próximo">›</button><div class="help">Use as setas ← →</div><script>const data=${data};let index=0;const image=document.getElementById('slide'),brand=document.getElementById('brand'),counter=document.getElementById('counter');function render(){const s=data.slides[index];image.src=s.src;image.style.objectPosition=s.x+'% '+s.y+'%';counter.textContent=(index+1)+' de '+data.slides.length;brand.innerHTML='';brand.style.left=data.logoX+'%';brand.style.top=data.logoY+'%';brand.style.width=data.logoSize+'%';if(data.logo){const pic=new Image();pic.src=data.logo;brand.append(pic)}else brand.textContent=data.text||''}function move(n){index=(index+n+data.slides.length)%data.slides.length;render()}document.querySelector('.next').onclick=()=>move(1);document.querySelector('.prev').onclick=()=>move(-1);window.addEventListener('keydown',e=>{if(e.key==='ArrowRight'||e.key==='PageDown'||e.key===' '){e.preventDefault();move(1)}if(e.key==='ArrowLeft'||e.key==='PageUp'){e.preventDefault();move(-1)}});render();</script></body></html>`;
+  await download(new Blob([file], { type: 'text/html;charset=utf-8' }), options.fileName, options.handle);
+  toast('Apresentação interativa criada. Envie como documento pelo WhatsApp.', 5200);
+}
 
 $('#images').onchange = event => {
   [...event.target.files].filter(file => file.type.startsWith('image/')).forEach(file => {
@@ -99,6 +107,7 @@ $('#enter').onchange = event => applyValue('enter', event.target.value, $('#tran
 $('#during').onchange = event => applyValue('during', event.target.value, $('#transitionScope').value);
 $('#play').onclick = toggle; $('#previewBtn').onclick = toggle; $('#next').onclick = () => { state.index++; show(false); }; $('#prev').onclick = () => { state.index--; show(false); };
 $('#presentBtn').onclick = openPresentation;
+$('#exportHtmlBtn').onclick = exportInteractivePresentation;
 
 let logoDragging = false, imageDragging = false;
 overlay.addEventListener('pointerdown', event => { logoDragging = true; overlay.setPointerCapture(event.pointerId); });
@@ -140,6 +149,24 @@ function askExportOptions(kind, extension) {
       }
       close({ quality: button.dataset.quality, fileName: `${baseName}.${extension}`, handle });
     });
+    dialog.onclick = event => { if (event.target === dialog) close(null); }; document.body.append(dialog);
+  });
+}
+function askFileName(kind, extension) {
+  return new Promise(resolve => {
+    const dialog = document.createElement('div'); dialog.className = 'quality-dialog';
+    dialog.innerHTML = `<div class="quality-card file-card"><button class="quality-close" aria-label="Fechar">×</button><span>CRIAR ARQUIVO</span><h2>${kind}</h2><p>Este arquivo abre no navegador, sem instalar programas.</p><label class="file-name-label">Nome do arquivo<input id="plainFileName" value="apresentacao-interativa" maxlength="60"></label><button class="save-file-button">Escolher pasta e salvar</button></div>`;
+    const close = value => { dialog.remove(); resolve(value); };
+    dialog.querySelector('.quality-close').onclick = () => close(null);
+    dialog.querySelector('.save-file-button').onclick = async () => {
+      const baseName = (dialog.querySelector('#plainFileName').value.trim() || 'apresentacao-interativa').replace(/[\\/:*?"<>|]/g, '-');
+      let handle = null;
+      if (window.showSaveFilePicker) {
+        try { handle = await window.showSaveFilePicker({ suggestedName: `${baseName}.${extension}`, types: [{ description: 'Apresentação interativa', accept: { 'text/html': ['.html'] } }] }); }
+        catch (error) { if (error.name === 'AbortError') return; }
+      }
+      close({ fileName: `${baseName}.${extension}`, handle });
+    };
     dialog.onclick = event => { if (event.target === dialog) close(null); }; document.body.append(dialog);
   });
 }
