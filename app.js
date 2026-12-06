@@ -134,9 +134,9 @@ async function exportMp4() {
       import('https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/esm/index.js'),
       import('https://cdn.jsdelivr.net/npm/@ffmpeg/util@0.12.1/dist/esm/index.js')
     ]);
-    const ffmpeg = new FFmpeg(), base = 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/esm';
+    const ffmpeg = new FFmpeg(), base = 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd';
     ffmpeg.on('progress', ({ progress }) => { if (progress > 0) button.textContent = `Criando MP4 ${Math.min(99, Math.round(progress * 100))}%`; });
-    await ffmpeg.load({ coreURL: await toBlobURL(`${base}/ffmpeg-core.js`, 'text/javascript'), wasmURL: await toBlobURL(`${base}/ffmpeg-core.wasm`, 'application/wasm'), workerURL: await toBlobURL(`${base}/ffmpeg-core.worker.js`, 'text/javascript') });
+    await ffmpeg.load({ coreURL: await toBlobURL(`${base}/ffmpeg-core.js`, 'text/javascript'), wasmURL: await toBlobURL(`${base}/ffmpeg-core.wasm`, 'application/wasm') });
     const { width, height } = exportSize(), canvas = document.createElement('canvas'); canvas.width = width; canvas.height = height;
     const context = canvas.getContext('2d'), logo = state.logo ? await loadImage(state.logo) : null, entries = [];
     for (let index = 0; index < state.slides.length; index++) {
@@ -149,7 +149,7 @@ async function exportMp4() {
     button.textContent = 'Criando MP4…'; await ffmpeg.exec(['-f', 'concat', '-safe', '0', '-i', 'lista.txt', '-vf', 'format=yuv420p', '-c:v', 'libx264', '-movflags', '+faststart', 'apresentacao-loop.mp4']);
     const data = await ffmpeg.readFile('apresentacao-loop.mp4'); download(new Blob([data], { type: 'video/mp4' }), 'apresentacao-loop.mp4'); ffmpeg.terminate();
     toast('MP4 pronto. Envie pelo WhatsApp como vídeo para manter a qualidade.', 5200);
-  } catch (error) { console.error(error); toast('Não foi possível criar o MP4 neste navegador. Atualize a página e tente de novo.', 5200); }
+  } catch (error) { console.error(error); toast('O conversor de vídeo não conseguiu carregar. Verifique a internet da empresa e tente de novo.', 6200); }
   finally { clearBusy(button); }
 }
 $('#exportGifBtn').onclick = exportGifHD; $('#exportMp4Btn').onclick = exportMp4;
