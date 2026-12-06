@@ -259,13 +259,14 @@ function importProject(project) {
   $('#brandText').value = project.brandText || ''; $('#logoSize').value = project.logoSize || 16; updateBrand(); show(false); toast('Projeto importado. Agora você pode exportar GIF ou MP4.');
 }
 $('#importProject').onchange = event => { const file = event.target.files[0]; if (!file) return; const reader = new FileReader(); reader.onload = () => { try { importProject(JSON.parse(reader.result)); } catch (error) { toast(error.message || 'Não foi possível abrir o projeto.'); } }; reader.readAsText(file); event.target.value = ''; };
-$('#homeBtn').onclick = () => { if (confirm('Voltar à tela inicial? Você poderá escolher Exportar ou Apresentação online.')) location.href = 'home.html'; };
-$('#toGoogleBtn').onclick = () => {
+$('#homeBtn').onclick = async () => { if (state.slides.length) await $('#toGoogleBtn').onclick(); location.href = 'home.html'; };
+$('#toGoogleBtn').textContent = '⇩ Exportar projeto';
+$('#toGoogleBtn').onclick = async () => {
   if (!state.slides.length) return toast('Adicione imagens antes de levar o projeto ao Google.');
-  if (!confirm('Levar imagens, sequência, logo, tempos e transições para o Google?')) return;
+  const fileTitle = prompt('Nome do projeto:', 'meu-projeto-loopstudio'); if (fileTitle === null) return;
   const project = { kind: 'loop-studio-project', version: 1, title: 'Minha apresentação', logo: state.logo, logoX: state.logoX, logoY: state.logoY, logoSize: $('#logoSize').value, brandText: $('#brandText').value.trim(), slides: state.slides.map(slide => ({ data: slide.src, x: slide.x, y: slide.y, duration: slide.duration, transition: slide.enter, enter: slide.enter, during: slide.during })) };
-  const link = document.createElement('a'); link.href = URL.createObjectURL(new Blob([JSON.stringify(project)], { type: 'application/json' })); link.download = 'meu-projeto-loopstudio.loopstudio'; link.click(); setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-  toast('Projeto preparado. No Google, escolha Importar projeto para continuar com tudo igual.', 6000);
+  const name = (fileTitle || 'meu-projeto-loopstudio').replace(/[\\/:*?"<>|]/g, '-'), blob = new Blob([JSON.stringify(project)], { type: 'application/json' });
+  try { if (window.showSaveFilePicker) { const handle = await window.showSaveFilePicker({ suggestedName: `${name}.loopstudio`, types: [{ description: 'Projeto Loop Studio', accept: { 'application/json': ['.loopstudio'] } }] }); const writable = await handle.createWritable(); await writable.write(blob); await writable.close(); } else { const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = `${name}.loopstudio`; link.click(); setTimeout(() => URL.revokeObjectURL(link.href), 1000); } toast('Projeto exportado. Você poderá importar no outro modo.', 6000); } catch (error) { if (error.name !== 'AbortError') toast('Não foi possível salvar o projeto.'); }
 };
 
 try { const saved = JSON.parse(localStorage.getItem('loop-brand')); if (saved) { state.logo = saved.logo || ''; state.logoX = saved.x || 50; state.logoY = saved.y || 50; $('#brandText').value = saved.text || ''; $('#logoSize').value = saved.size || 16; $('#saveLogo').checked = true; updateBrand(); } } catch { localStorage.removeItem('loop-brand'); }
