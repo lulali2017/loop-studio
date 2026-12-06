@@ -253,17 +253,17 @@ $('#exportGifBtn').onclick = exportGifHD; $('#exportMp4Btn').onclick = exportMp4
 
 function importProject(project) {
   if (!project || project.kind !== 'loop-studio-project' || !Array.isArray(project.slides)) throw new Error('Este não é um projeto do Loop Studio.');
-  if (!confirm('Usar as imagens, sequência, logo, tempos e transições deste projeto?')) return;
   state.slides = project.slides.map(slide => ({ src: slide.src || slide.data, x: slide.x ?? 50, y: slide.y ?? 50, duration: +slide.duration || 4, enter: slide.enter || slide.transition || 'fade', during: slide.during || 'kenburns' }));
   state.index = 0; state.logo = project.logo || ''; state.logoX = project.logoX ?? 50; state.logoY = project.logoY ?? 50;
   $('#brandText').value = project.brandText || ''; $('#logoSize').value = project.logoSize || 16; updateBrand(); show(false); toast('Projeto importado. Agora você pode exportar GIF ou MP4.');
 }
+function askProjectName() { return new Promise(resolve => { const box = document.createElement('div'); box.className = 'quality-dialog'; box.innerHTML = `<div class="quality-card file-card"><button class="quality-close">×</button><span>EXPORTAR PROJETO</span><h2>Salvar imagens e ajustes</h2><p>Escolha o nome. A pasta será escolhida em seguida.</p><label class="file-name-label">Nome do projeto<input id="projectName" value="meu-projeto-loopstudio" maxlength="60"></label><button class="save-file-button">Escolher pasta e salvar</button></div>`; const done = value => { box.remove(); resolve(value); }; box.querySelector('.quality-close').onclick = () => done(null); box.querySelector('.save-file-button').onclick = () => done((box.querySelector('#projectName').value.trim() || 'meu-projeto-loopstudio').replace(/[\\/:*?"<>|]/g, '-')); document.body.append(box); }); }
 $('#importProject').onchange = event => { const file = event.target.files[0]; if (!file) return; const reader = new FileReader(); reader.onload = () => { try { importProject(JSON.parse(reader.result)); } catch (error) { toast(error.message || 'Não foi possível abrir o projeto.'); } }; reader.readAsText(file); event.target.value = ''; };
-$('#homeBtn').onclick = async () => { if (state.slides.length) await $('#toGoogleBtn').onclick(); location.href = 'home.html'; };
+$('#homeBtn').onclick = () => { location.href = 'home.html'; };
 $('#toGoogleBtn').textContent = '⇩ Exportar projeto';
 $('#toGoogleBtn').onclick = async () => {
   if (!state.slides.length) return toast('Adicione imagens antes de levar o projeto ao Google.');
-  const fileTitle = prompt('Nome do projeto:', 'meu-projeto-loopstudio'); if (fileTitle === null) return;
+  const fileTitle = await askProjectName(); if (!fileTitle) return;
   const project = { kind: 'loop-studio-project', version: 1, title: 'Minha apresentação', logo: state.logo, logoX: state.logoX, logoY: state.logoY, logoSize: $('#logoSize').value, brandText: $('#brandText').value.trim(), slides: state.slides.map(slide => ({ data: slide.src, x: slide.x, y: slide.y, duration: slide.duration, transition: slide.enter, enter: slide.enter, during: slide.during })) };
   const name = (fileTitle || 'meu-projeto-loopstudio').replace(/[\\/:*?"<>|]/g, '-'), blob = new Blob([JSON.stringify(project)], { type: 'application/json' });
   try { if (window.showSaveFilePicker) { const handle = await window.showSaveFilePicker({ suggestedName: `${name}.loopstudio`, types: [{ description: 'Projeto Loop Studio', accept: { 'application/json': ['.loopstudio'] } }] }); const writable = await handle.createWritable(); await writable.write(blob); await writable.close(); } else { const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = `${name}.loopstudio`; link.click(); setTimeout(() => URL.revokeObjectURL(link.href), 1000); } toast('Projeto exportado. Você poderá importar no outro modo.', 6000); } catch (error) { if (error.name !== 'AbortError') toast('Não foi possível salvar o projeto.'); }
